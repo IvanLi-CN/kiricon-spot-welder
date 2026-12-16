@@ -1,0 +1,52 @@
+# 控制与状态机
+
+本文覆盖 ESP32-S3 的控制职责、冻结 GPIO 和充电控制边界。接触检测与自动触发见 [trigger-and-interlock.md](trigger-and-interlock.md)，过压保护见 [balancing-and-ovp.md](balancing-and-ovp.md)，完整引脚见 [pinout.md](pinout.md)。
+
+## 1. MCU 职责
+
+ESP32-S3 负责：
+
+- 读取 GPIO16 按键、GPIO5 接触检测、GPIO2/4 电容总压/中点、GPIO6 NTC、GPIO7 背光和 GPIO1 电流波形；
+- 管理 SAFE/AUTO 状态、充电请求、PD policy、显示和日志；
+- 通过 FUSB302B 完成 USB PD 协商，并把结果交给 BQ25792/硬件许可链路；
+- 通过 GPIO39 MCPWM 产生预焊、间隔和主焊命令；
+- 记录 GPIO42 锁存 fault、driver fault 和单体过压报警。
+
+ESP32-S3 不负责：
+
+- 单体过压的最终切断；
+- 千安级过流主关断；
+- 在硬件许可或 driver shutdown 为低时强行允许充电/焊接；
+- 用 ADC、CPU 中断或 FreeRTOS 任务替代外部 comparator 的安全动作。
+
+## 2. 触发与脉冲
+
+点焊触发继续使用 GPIO5 接触检测、稳定去抖和倒计时，不设脚踏与笔上按钮。GPIO39 的 MCPWM 负责正常焊接波形；GPIO40 只提供 `DRIVER_EN_REQ`。完整单次波形必须由硬件事件完成，不能把普通 timer ISR 作为最终脉宽限制。
+
+## 3. 充电与 PD
+
+GPIO17/18 通过共用 I²C 管理 BQ25792 和 FUSB302B，GPIO13 接 FUSB302B `INT_N`。PD policy engine 负责读取能力、选择 PDO、处理 Accept/Reject/Wait/PS_RDY、detach、超时和 Hard Reset；GPIO9 VBUS 采样正常后才允许配置充电。
+
+GPIO14/15 产生 `MAIN_REQ`、`AUX_REQ`。两个请求经过 74LVC08 硬件许可逻辑后形成 `MAIN_ON`、`AUX_ON`；任意单体报警、`POWER_OK` 无效或复位状态都必须关闭充电。
+
+## 4. 过流与驱动边界
+
+```text
+功率 PCB（本地快速保护闭环）
+WELD_DRAIN/GND_PWR Kelvin → 对称 1/2 输入分压 → INA240A1
+INA240A1 OUT（功率板） ──┬→ OC_SENSE → TLV3501 → OC_GOOD → SN74LVC2G08 → DRIVER_EN_SAFE → UCC27624 EN
+                         ├→ SN74LVC2G00 SR latch → OC_FAULT_MON ──板对板──→ ESP32 GPIO42 / MCPWM FAULT0
+                         └→ ISENSE_AMP ──板对板──→ ESP32 GPIO1 / ADC1_CH0
+
+MCU PCB ──板对板──→ 功率 PCB：GPIO39 WELD_PWM、GPIO40 DRIVER_EN_REQ、GPIO41 FAULT_CLEAR_N
+```
+
+MCPWM fault 用于二级封锁、故障锁存和诊断；`DRIVER_EN_SAFE` 是不依赖 CPU 的主许可。故障发生后只有 comparator 已恢复、波形关闭、driver request 撤销且明确人工确认流程才可以清除锁存，固件不得自动继续焊接。
+
+## 5. 控制电源
+
+ESP32、FUSB302B、显示和模拟采样使用 `3V3_CTRL`；UCC27624 使用独立 10 V `GATE_VCC`。控制电源与点焊功率回路分区，并由外部默认偏置保证 ESP32 上电、复位、brownout、下载期间 driver 关闭。
+
+## 6. 保护状态显示
+
+屏幕继续显示电容组总压、两节计算电压、充电状态、硬件许可状态、PD 档位、driver/fault 锁存状态和最近一次单体故障来源。`PACK_V`、`MID_V`、电流波形和 NTC 的固定通道见 [mcu.md](mcu.md)；所有 GPIO 号见 [pinout.md](pinout.md)。

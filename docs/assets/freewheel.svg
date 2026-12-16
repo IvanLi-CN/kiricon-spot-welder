@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 300" width="560" height="300" font-family="ui-sans-serif, system-ui, sans-serif">
+  <style>
+    .w { stroke: #2b2b2b; stroke-width: 2; fill: none; }
+    .bx { fill: #f6f6f6; stroke: #8a8a8a; stroke-width: 1.5; }
+    .t { fill: #1a1a1a; font-size: 13px; }
+    .s { fill: #1a1a1a; font-size: 12px; }
+    .m { fill: #5f6368; font-size: 11px; }
+    .dot { fill: #2b2b2b; }
+    @media (prefers-color-scheme: dark) {
+      .w { stroke: #d8d8d8; }
+      .bx { fill: #202124; stroke: #6b6f73; }
+      .t, .s { fill: #f0f0f0; }
+      .m { fill: #a0a4a8; }
+      .dot { fill: #d8d8d8; }
+    }
+  </style>
+
+  <text class="t" x="30" y="26">电容组 +</text>
+  <text class="t" x="30" y="290">电容组 −</text>
+  <line class="w" x1="30" y1="36" x2="520" y2="36"/>
+  <line class="w" x1="30" y1="270" x2="520" y2="270"/>
+
+  <line class="w" x1="110" y1="36" x2="110" y2="90"/>
+  <line class="w" x1="110" y1="90" x2="420" y2="90"/>
+  <text class="m" x="205" y="80" text-anchor="middle">焊笔 1 → 工件 → 焊笔 2</text>
+  <circle class="dot" cx="300" cy="90" r="3.5"/>
+  <line class="w" x1="300" y1="90" x2="300" y2="120"/>
+
+  <rect class="bx" x="272" y="120" width="56" height="60" rx="3"/>
+  <text class="s" x="300" y="146" text-anchor="middle">Q</text>
+  <text class="m" x="300" y="164" text-anchor="middle">4× 并联</text>
+  <line class="w" x1="300" y1="180" x2="300" y2="270"/>
+
+  <polygon class="w" points="406,90 434,90 420,66"/>
+  <line class="w" x1="406" y1="66" x2="434" y2="66"/>
+  <line class="w" x1="420" y1="66" x2="420" y2="36"/>
+
+  <text class="m" x="448" y="60">阴极 → 电容 +</text>
+  <text class="m" x="448" y="106">阳极 → 漏极</text>
+</svg>

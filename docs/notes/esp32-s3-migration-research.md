@@ -1,0 +1,74 @@
+# ESP32-S3FH4R2 迁移研究：ADC、定时器、保护与 FUSB302B
+
+## 1. 结论摘要
+
+本项目采用 `ESP32-S3FH4R2`、外部 MOS driver、外部 comparator/latch/permit 和 `FUSB302B`。ESP32-S3 的 ADC1、MCPWM、通用定时器和 GPIO Matrix 足以承担测量、波形生成及二级 fault 处理；千安级过流主关断必须由外部 comparator 直接撤销 driver permit，不依赖 ADC、CPU、中断或 RTOS。FUSB302B 只承担 USB Type-C/PD PHY 与协议辅助，PD policy engine 和充电功率路径由 ESP32 固件及外部电源器件完成。
+
+**ADC 结论：** 关键高速电流采样固定使用 ADC1；总压、中点、接触、NTC、背光、GATE_VCC 和 VBUS 使用已冻结的 ADC1 慢速通道。ADC 只负责测量、记录、能量积分和软件状态判断，不承担过流硬关断。
+
+**定时器与 fault 结论：** MCPWM 负责正常焊接波形，GPIO42 接收外部锁存故障并触发 MCPWM FAULT0 的 OST/force-low。MCPWM 是二级封锁，不能替代外部 comparator 到 UCC27624 EN 的主关断链路。
+
+## 2. 当前接口
+
+| 功能 | 当前实现 |
+| --- | --- |
+| 主控 | `ESP32-S3FH4R2` |
+| PD PHY | `FUSB302B10MPX`，I²C `0x24` |
+| 高速电流 ADC | GPIO1 / ADC1_CH0，100 kSPS continuous DMA |
+| 慢速 ADC | GPIO2/4/5/6/7/8/9 |
+| PD 中断 | GPIO13 `FUSB302_INT_N` |
+| 共用 I²C | GPIO17 SDA、GPIO18 SCL |
+| 焊接波形 | GPIO39 `WELD_PWM` |
+| driver 请求 | GPIO40 `DRIVER_EN_REQ` |
+| fault 清除 | GPIO41 `FAULT_CLEAR_N` |
+| 锁存 fault | GPIO42 `OC_FAULT_MON` + MCPWM FAULT0 |
+| 外部 driver | `UCC27624DGN` ×2 |
+| 过流链路 | `TLV3501AIDBVR` → `SN74LVC2G00DCUR`/`SN74LVC2G08DCUR` |
+| 栅极电源 | `TPS61089RNR`，目标 10 V `GATE_VCC` |
+
+封装脚和复位安全态只以 [pinout.md](../design/pinout.md) 为准。
+
+## 3. ADC 边界
+
+ESP32-S3 的 ADC1 用于关键连续 DMA 和所有已冻结的模拟量通道；ADC2 不用于关键连续 DMA。100 kSPS 是转换吞吐上限，不意味着每个通道都获得 100 kSPS，因此电流通道必须独占高速采样窗口，其余通道按较低频率调度。
+
+ADC 输入必须按衰减档、输入 RC、源阻抗和外部去耦完成板级校准。Wi-Fi/BLE 的 RF 和电源噪声必须通过关闭、接收、发射和焊接四种状态分别测量。ADC threshold monitor 或 DMA 中断只能用于诊断和软件联锁，不能取代外部快速 comparator。
+
+## 4. MCPWM 与硬件 fault
+
+MCPWM timer/operator 产生预焊、间隔和主焊波形；普通通用 timer alarm 只用于倒计时、冷却、超时和慢速调度。GPIO42 的锁存故障接入 MCPWM FAULT0，配置为 active-low、one-shot trip 和 A/B force-low。故障必须在 comparator 恢复、波形停止、driver 请求撤销并完成明确清除流程后才能复位。
+
+MCPWM fault 输入经过 GPIO Matrix 同步，不能把任意窄 comparator 脉冲视为必然可捕获；外部 SR latch 保持故障电平，并由 comparator 直接撤销 `DRIVER_EN_SAFE`。必须实测 comparator、latch、EN、gate 和 VDS 的最坏总延迟。
+
+## 5. 外部保护链路
+
+```text
+INA240A1 → TLV3501AIDBVR OC_GOOD
+                         ├→ SN74LVC2G08DCUR DRIVER_EN_SAFE → UCC27624 EN
+                         └→ SN74LVC2G00DCUR OC_LATCH_OK → GPIO42 / MCPWM FAULT0
+```
+
+UCC27624 的 EN、输入和栅极回路必须有外部安全默认态、UVLO、下拉、独立栅极电阻、栅源钳位和 Kelvin 回流。ESP32 GPIO 只输出 3.3 V 逻辑 PWM/请求，不直接连接 MOSFET 高压栅极。
+
+## 6. FUSB302B 分工
+
+FUSB302B 负责 Type-C attach/orientation 检测、PD BMC PHY、FIFO、GoodCRC 和协议辅助；ESP32 固件负责连接状态机、PDO、Request、Accept/PS_RDY、detach、Soft/Hard Reset、VBUS 确认和充电许可。FUSB302B 不是完整 PD policy controller，也不是 VBUS OVP、load switch 或充电功率控制器。
+
+## 7. 验收要求
+
+- ADC1 GPIO1 continuous DMA 连续采集无丢点，完成零点/中点/满量程校准。
+- MCPWM 预焊、间隔和主焊波形不重复，正常终止不依赖每段 ISR。
+- 注入过流阶跃时，`DRIVER_EN_SAFE` 由外部链路直接关闭，CPU 不在主关断闭环中。
+- 同屏测量 comparator、fault、EN、gate、VGS、VDS，给出最坏 fault-to-gate-low 和 VDS-safe 时间。
+- 完成 5/9/12 V PDO、detach、Hard Reset、brownout 和充电许可验证。
+- 完成 GPIO、memory-reserved pins、strapping、USB/JTAG/UART 和封装脚无冲突核对。
+
+## 8. 依据
+
+- [ESP32-S3 Series Datasheet v2.2](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)
+- [ESP32-S3 Technical Reference Manual v1.8](https://documentation.espressif.com/esp32-s3_technical_reference_manual_en.pdf)
+- [FUSB302B Datasheet Rev.5](https://www.onsemi.com/pdf/datasheet/fusb302b-d.pdf)
+- [ESP32-S3FH4R2 引脚分配](../design/pinout.md)
+- [MCU 设计](../design/mcu.md)
+- [外部栅极驱动器选型](../selection/gate-driver.md)
+- [过流比较器与故障锁存选型](../selection/overcurrent.md)
