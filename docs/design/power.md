@@ -1,6 +1,6 @@
 # 供电架构
 
-本文保留输入、储能、充电、控制电源和焊接瞬态的详细预算；方案 B 的 ESP32-S3、PD PHY、3V3 buck、10 V gate boost 和外部 driver 接口以 [mcu-b.md](mcu-b.md) 及对应选型文档为准。方案 A 的控制器和用户交互板供电边界见 [mcu-a.md](mcu-a.md) 第 3.3 节。
+本文保留输入、储能、充电、控制电源和焊接瞬态的详细预算；方案 B 的 ESP32-S3、PD PHY、3V3 buck、10 V gate boost 和外部 driver 接口以 [mcu-b.md](mcu-b.md) 及对应选型文档为准。方案 A 的控制器和用户交互板供电边界见 [mcu-a.md](mcu-a.md) 第 3.1 节；方案 C（无 ESP32、I²C OLED 直连 CH32）使用 `TPS79933DDCR` 3V3 LDO，见 [ldo.md](../selection/ldo.md)。
 
 ## 1. 输入规格
 
@@ -15,7 +15,7 @@
 FUSB302B10MPX 只提供 Type-C/PD PHY；PD policy engine 运行在 ESP32-S3。协商、VBUS 确认和充电许可完成前，BQ25792 的充电请求与 TPS2553 辅助通路均保持关闭。
 
 
-本电源树、3V3 负载预算和 ESP32-S3 峰值假设适用于方案 B；方案 A 的 CH32M030、ESP32-C3、屏幕和蜂鸣器使用同一 TPS62162DSG 3V3 控制轨；CH32M030 的 VDD33 直接连接 `3V3` 网络，供电边界见 [mcu-a.md](mcu-a.md) 第 3.3 节。
+本电源树、3V3 负载预算和 ESP32-S3 峰值假设适用于方案 B；方案 A 的 CH32M030、ESP32-C3、屏幕和蜂鸣器使用同一 `TPS62933` 3V3 控制轨，负载预算需在方案 A 验收中实测；方案 C 的 CH32M030 与 I²C OLED 使用 `TPS79933DDCR` 3V3 LDO。CH32M030 的 `VDD33` 均直接连接 `3V3` 网络，供电边界见 [mcu-a.md](mcu-a.md) 第 3.1 节。
 
 ## 2. 电源树
 
@@ -26,7 +26,7 @@ flowchart TB
   PHY --> MCU["ESP32-S3FH4R2\nPD policy"]
   VBUS --> CHG["BQ25792\n升降压充电"]
   CHG --> SYS["SYS 3.75-6.04V"]
-  SYS --> CTRL["TPS62162DSG\n3V3_CTRL / 1A"]
+  SYS --> CTRL["TPS62933\n3V3_CTRL / 3A"]
   SYS --> GATE["TPS61089RNR\n10V GATE_VCC"]
   CTRL --> MCU3["ESP32 + FUSB302B\n显示与模拟前端"]
   GATE --> DRV["UCC27624DGN ×2"]
@@ -39,8 +39,8 @@ flowchart TB
 | 轨 | 电压 | 来源 | 负载 | 说明 |
 | --- | --- | --- | --- | --- |
 | `VBUS` | 5/9/12 V，按 PD 协商 | USB-C 输入 | BQ25792、PD/控制上游 | 焊接电流不经此轨 |
-| `SYS` | 3.75–6.04 V | BQ25792 | TPS62162、TPS61089、TPS2553 | VSYSMIN 需先配置 |
-| `3V3_CTRL` | 3.3 V / 1 A | `TPS62162DSG` | ESP32、FUSB302B、显示、INA240、TLV3501、逻辑 | 由 SYS 降压 |
+| `SYS` | 3.75–6.04 V | BQ25792 | TPS62933、TPS61089、TPS2553 | VSYSMIN 需先配置；TPS62933 在 SYS < 3.8 V 时按 UVLO 掉电处理 |
+| `3V3_CTRL` | 3.3 V / 3 A | `TPS62933`（`TPS62933P` 提供 PG） | 方案 A/B：ESP32、显示、FUSB302B、INA240、TLV3501、逻辑 | 由 SYS 降压；方案 C 改用 `TPS79933DDCR` 3.3 V / 200 mA LDO |
 | `GATE_VCC` | 10 V 目标 | `TPS61089RNR` boost | UCC27624DGN ×2 | 与 3V3 分开供电和回流 |
 | `BAT` | 5.9 V 工作点 | BQ25792 + TPS2553 | 4 只放电 MOSFET、均衡与过压保护 | 主储能回路 |
 | `PACK_P/PACK_N` | 约 5.9 V | 2S 超级电容组 | 焊笔、MOSFET、续流二极管 | 不给控制电源供电 |
@@ -65,23 +65,25 @@ BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给控
 
 1200 A、6 ms 的 MOSFET 导通损耗按四并 0.1125 mΩ 约为 162 W，单脉冲能量约 0.97 J；短路校准工况 2210 A、6 ms 的 MOSFET 总损耗约 3.3 J。此处热和能量预算不依赖 MCU 型号，仍需按首板实测的 Rds、均流、ESR 和焊笔阻值复核。
 
-## 4. 3V3_CTRL：TPS62162
+## 4. 3V3_CTRL：TPS62933
 
-`TPS62162DSG` 是固定 3.3 V / 1 A synchronous buck，输入 3–17 V，适合 `SYS = 3.75–6.04 V`。它替代原有低电流级控制电源，为 ESP32-S3FH4R2 的 Wi-Fi/PSRAM 峰值、显示、FUSB302B、INA240、TLV3501 和逻辑负载提供余量。
+`TPS62933` 是 TI 3.8–30 V 输入、3 A 连续输出的同步降压转换器，SOT583（DRL）封装，输出 0.8–22 V 可调；1.2 MHz 档使用 2.2 µH 电感。方案 A/B 使用同一 `TPS62933` 3.3 V 输出；需要硬件 `POWER_OK` 时使用引脚兼容的 `TPS62933P`（第 7 脚为 PG）。方案 A 与方案 B 的 3V3 负载预算不同，方案 A 需在首板实测确认。
 
 ### 4.1 连接和初始外围
 
 | 引脚/元件 | 当前连接或初值 | 约束 |
 | --- | --- | --- |
-| VIN | `SYS` | 3.75–6.04 V；输入至少 10 µF + 100 nF |
-| SW | `LDO_SW` | 连接 2.2 µH 电感，短而紧凑 |
-| VOS | `3V3_CTRL` | 固定输出版本按 TI 参考接法远端取样 |
+| VIN | `SYS` | 3.8–6.04 V 正常运行；输入至少 10 µF + 100 nF |
+| SW | `3V3_SW` | 连接 2.2 µH 电感（1.2 MHz 档），短而紧凑 |
+| FB | `3V3_FB` | 外部分压 `Rtop=31.6 kΩ`、`Rbottom=10 kΩ`，名义 3.328 V |
+| RT | `GND` | 1.2 MHz 开关频率；悬空为 500 kHz |
 | EN | `POWER_ENABLE` | 高有效，10 kΩ 下拉，复位时关闭 |
-| PG | `POWER_OK` | 开漏，4.7 kΩ 上拉至 3V3；送许可逻辑 |
-| L1 | 2.2 µH 起始值 | 饱和电流 ≥1.5 A，DCR 尽量低 |
-| CIN | 10 µF + 100 nF | 贴 VIN/PGND |
-| COUT | 22 µF + 100 nF | 贴 VOS/PGND，按 DC bias 核对有效电容 |
-| PowerPAD | 按 TI layout 接地 | SW 节点远离 ADC、FUSB 和 RF 回流 |
+| PG（仅 TPS62933P） | `POWER_OK` | 开漏，4.7 kΩ 上拉至 3V3；送许可逻辑 |
+| BOOT | `3V3_BST` | 100 nF 到 SW |
+| L1 | 2.2 µH 起始值 | 饱和电流 ≥4 A，DCR 尽量低 |
+| CIN | 10 µF + 100 nF | 贴 VIN/GND |
+| COUT | 22 µF + 100 nF | 贴 OUT/GND，按 DC bias 核对有效电容 |
+| 封装 | SOT583 (DRL) | 无 PowerPAD；按 TI layout 保持 SW 短、远离 ADC/FUSB/RF 回流 |
 
 `POWER_OK` 只表示控制电源有效，不能取代单体报警或充电器状态；`MAIN_REQ`/`AUX_REQ` 不能绕过 `POWER_OK`、`CELLS_OK` 和 PD 许可。
 
@@ -96,7 +98,7 @@ BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给控
 | 逻辑 LED、蜂鸣器控制和裕量 | 100 mA |
 | **总设计预算** | **740 mA** |
 
-740 mA 是热、瞬态和布局预算，不是软件可以长期超出的额定值。ESP32 峰值由近端 bulk 电容和低阻 3V3 走线承担，TPS62162 负责平均功率与恢复。屏逻辑、FUSB302B、INA240、TLV3501 和逻辑门必须分别就地放置 100 nF；ESP32 另放低 ESR bulk 电容。
+740 mA 是方案 B 的热、瞬态和布局预算，不是软件可以长期超出的额定值。ESP32 峰值由近端 bulk 电容和低阻 3V3 走线承担，TPS62933 负责平均功率与恢复。屏逻辑、FUSB302B、INA240、TLV3501 和逻辑门必须分别就地放置 100 nF；ESP32 另放低 ESR bulk 电容。方案 A 的 `CH32M030K8U7 + ESP32-C3` 负载按 3.3 V 轨共用 `TPS62933`，首板需实测总电流和纹波。
 
 ### 4.3 控制地与模拟地
 
@@ -140,7 +142,7 @@ BQ25792 上电后的 2S 默认值可能高于本项目 6.0 V 工作点，因此�
 | 步骤 | 动作 |
 | ---: | --- |
 | 1 | 插入 USB-C，VBUS 建立并通过 FUSB302B attach/PD 流程 |
-| 2 | TPS62162 建立 3V3，ESP32 启动；`MAIN_REQ`、`AUX_REQ` 外部下拉保持低 |
+| 2 | TPS62933 建立 3V3，ESP32 启动；`MAIN_REQ`、`AUX_REQ` 外部下拉保持低 |
 | 3 | ESP32 通过 I²C 写 `VSYSMIN=3.75 V`、`VREG=6.0 V`、`VBAT_LOWV` 和定时器策略 |
 | 4 | 回读关键寄存器，与写入值不一致则停在安全态，绝不执行下一步 |
 | 5 | 确认 VBUS、`POWER_OK`、`CELLS_OK`、充电器状态和单体报警均正常 |
@@ -164,7 +166,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 | --- | --- |
 | 电容组压降 | 每次焊接按电荷预算为毫伏级，需实测 |
 | gate driver 供电 | 来自 SYS/BAT boost；不与焊接 MOSFET drain 直接共阻抗 |
-| ESP32/FUSB 供电 | 来自 TPS62162；不经功率母排回流 |
+| ESP32/FUSB 供电 | 来自 TPS62933；不经功率母排回流 |
 | 充电器状态 | 点焊时是否暂停充电由实测决定，主充请求可由状态机撤销 |
 | VBUS | 不承担焊接脉冲电流；VBUS 入口走线远离功率回路 |
 | 过流主关断 | comparator→permit→UCC27624 EN，不依赖控制电源软件任务 |
@@ -175,7 +177,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 | --- | --- | --- |
 | PD 输入档位 | 5/9/12 V PDO attach、Request、Accept/PS_RDY | GPIO9 实测 VBUS 与 policy 一致 |
 | 3V3 峰值电流 | Wi-Fi 发射、刷屏、PD、ADC、背光同时运行 | 不触发 brownout，纹波在 ADC/RF 预算内 |
-| TPS62162 热 | SYS 最高电压、740 mA budget | 不进入热保护，输出稳定 |
+| TPS62933 热 | SYS 最高电压、740 mA budget | 不进入热保护，输出稳定 |
 | 3V3 负载瞬态 | 0→ESP32/Wi-Fi 峰值、焊接干扰 | 电压恢复和纹波满足 ESP32/ADC 预算 |
 | GATE_VCC | 单发与连续 50 发测 10 V 轨 | 不跌出 UCC27624 UVLO，无危险过冲 |
 | TPS61089 补偿 | 负载阶跃和不同有效电容 | 无振荡，输出满足瞬态预算 |
@@ -193,5 +195,5 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 - [栅极驱动电源选型](../selection/gate-supply.md)
 - [外部栅极驱动器选型](../selection/gate-driver.md)
 - [ESP32-S3 Series Datasheet v2.2](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)
-- [TI TPS62162 Datasheet](https://www.ti.com/lit/ds/symlink/tps62162.pdf)
+- [TI TPS62933 Datasheet](https://www.ti.com/lit/ds/symlink/tps62933.pdf)
 - [TI TPS61089 Datasheet](https://www.ti.com/lit/ds/symlink/tps61089.pdf)

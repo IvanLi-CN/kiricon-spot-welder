@@ -8,8 +8,9 @@
 | --- | --- | --- | --- | --- |
 | 方案 A | CH32M030K8U7 + ESP32-C3 | ESP32-C3 | CH32M030 | [mcu-a.md](design/mcu-a.md) |
 | 方案 B | ESP32-S3FH4R2 | ESP32-S3FH4R2 | ESP32-S3 + UCC27624DGN + FUSB302B | [mcu-b.md](design/mcu-b.md)、[pd.md](design/pd.md) |
+| 方案 C | CH32M030K8U7 | 无（I²C OLED 直连 CH32） | CH32M030 | 复用 [mcu-a.md](design/mcu-a.md) 的 CH32M030 功率/控制部分 |
 
-每次装配只启用一套方案；两套方案共用功率级、充电储能和硬件保护。
+每次装配只启用一套方案；三套方案共用功率级、充电储能和硬件保护。
 
 ## 需求与入口
 
@@ -47,10 +48,10 @@
 | [mosfet.md](selection/mosfet.md) | 放电开关选型与并联计算 |
 | [freewheel-diode.md](selection/freewheel-diode.md) | 续流二极管选型与数量推导 |
 | [charger.md](selection/charger.md) | 充电芯片对比 |
-| [ldo.md](selection/ldo.md) | TPS62162DSG 3V3_CTRL 选型与验收 |
+| [ldo.md](selection/ldo.md) | 方案 A/B 的 TPS62933 与方案 C 的 TPS79933DDCR 3V3 选型与验收 |
 | [gate-supply.md](selection/gate-supply.md) | TPS61089RNR 10 V GATE_VCC 选型与验收 |
 | [protection.md](selection/protection.md) | BW6103 过压保护器件对比 |
-| [mcu-selection.md](selection/mcu-selection.md) | 方案 A/B MCU、外部器件和接口对比 |
+| [mcu-selection.md](selection/mcu-selection.md) | 方案 A/B/C MCU、外部器件和接口对比 |
 | [gate-driver.md](selection/gate-driver.md) | UCC27624DGN 外部 MOS driver 选型 |
 | [overcurrent.md](selection/overcurrent.md) | TLV3501、SR latch、driver permit 选型 |
 | [welding-head.md](selection/welding-head.md) | 焊笔实测与评价 |
@@ -60,7 +61,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [open-questions.md](notes/open-questions.md) | 验证清单与待实测项 |
-| [migration-baseline.md](notes/migration-baseline.md) | 方案 A/B 架构基线与接口边界 |
+| [migration-baseline.md](notes/migration-baseline.md) | 方案 A/B/C 架构基线与接口边界 |
 | [esp32-s3-migration-research.md](notes/esp32-s3-migration-research.md) | ESP32-S3 替代 MCU、外设、GPIO 与封装脚核对 |
 | [usb-pd-mcu-research.md](notes/usb-pd-mcu-research.md) | CH32M030 与其他 PD MCU 调研 |
 | [optocoupler-research.md](notes/optocoupler-research.md) | 单体过压报警隔离方案调研 |
@@ -72,10 +73,10 @@
 | 文档 | 内容 |
 | --- | --- |
 | [ADR 0001](adr/0001-esp32-s3-mcu-migration.md) | 方案 B 的 ESP32-S3、PD PHY、外部栅极驱动和保护边界 |
-| [ADR 0002](adr/0002-dual-mcu-assembly-options.md) | 方案 A/B 的静态装配选择与共用安全边界 |
+| [ADR 0002](adr/0002-dual-mcu-assembly-options.md) | 方案 A/B/C 的静态装配选择与共用安全边界 |
 
 ## 阅读顺序
 
 新接手：`requirements.md` → `design/overview.md` → 按实际装配方案阅读 `design/mcu-a.md` 或 `design/mcu-b.md` → 对应模块。
 
-架构与引脚：先按实际装配方案阅读对应 MCU 文档；方案 A 与方案 B 的引脚分配均在其第 3 节。
+架构与引脚：先按实际装配方案阅读对应 MCU 文档；方案 A 见 `mcu-a.md` 第 3、4 节，方案 B 见 `mcu-b.md` 第 3 节，方案 C 复用 `mcu-a.md` 的 CH32M030 部分。

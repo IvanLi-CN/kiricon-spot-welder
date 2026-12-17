@@ -1,6 +1,6 @@
 # MCU 选型
 
-本项目保留两套可静态装配的 MCU 方案。方案 A 使用 `CH32M030K8U7 + ESP32-C3`，方案 B 使用 `ESP32-S3FH4R2`。两套方案共用点焊功率级、充电储能和单体过压硬件保护；放电路径的过流保护按方案区分；MCU、用户交互板、PD 实现、采样归属和板间接口按方案分别定义。
+本项目保留三套可静态装配的方案。方案 A 使用 `CH32M030K8U7 + ESP32-C3`，方案 B 使用 `ESP32-S3FH4R2`，方案 C 只使用 `CH32M030K8U7` 并通过 I²C 驱动 OLED 显示。三套方案共用点焊功率级、充电储能和单体过压硬件保护；放电路径的过流保护按方案区分；MCU、用户交互板、PD 实现、采样归属和板间接口按方案分别定义。
 
 ## 1. 方案 A：CH32M030K8U7 + ESP32-C3
 
@@ -9,9 +9,9 @@
 | `CH32M030K8U7` | 功率/控制板 | 电压与电流采样、I²C、焊接状态机、波形、保护联锁、充电控制和 USB-C/PD |
 | `ESP32-C3` | 用户交互板 | 五向摇杆、SPI 屏幕、蜂鸣器、用户设置、状态显示和 UART |
 
-方案 A 由 CH32M030 直接承担方案 B 中 `UCC27624DGN` 与 `FUSB302B` 的功率驱动和 USB-PD PHY 功能，不装配外部栅极驱动器或外部 PD PHY。放电路径不增加外部保护器件：过流检测用 CH32 片上 `ISP1/OPA3 → CMP2`（P=`ISP1` 经 OPA3，N=内部 4-bit DAC），经 `CMP2_BK_EN` 片内触发 `TIM1` 硬件刹车；`PA13/TIM1_BKIN` 仅作外部强制刹车测试点并 10 kΩ 上拉。方案 A 保留 USB（`PB0/PB1`）、UART（`PB5/PB6`）和两线 SDI（`PA2/PA3`），总压经 I²C 读 BQ25792 VBAT。
+方案 A 由 CH32M030 直接承担方案 B 中 `UCC27624DGN` 与 `FUSB302B` 的功率驱动和 USB-PD PHY 功能，不装配外部栅极驱动器或外部 PD PHY。放电路径不增加外部保护器件：过流检测用 CH32 片上 `ISP1/OPA3 → CMP2`（P=`ISP1` 经 OPA3，N=内部 4-bit DAC），经 `CMP2_BK_EN` 片内触发 `TIM1` 硬件刹车；`PA13/TIM1_BKIN` 仅作外部强制刹车测试点并 10 kΩ 上拉。方案 A 保留 USB（`PB0/PB1`）、UART（`PB5/PB6`）和两线 SDI（`PA2/PA3`），总压经 I²C 读 BQ25792 VBAT；3V3 使用 `TPS62933`。
 
-方案 A 的完整 MCU 职责、UART 和验收标准见 [方案 A MCU 设计](../design/mcu-a.md)，引脚分配见 [方案 A MCU 设计](../design/mcu-a.md) 第 3 节。
+方案 A 的完整 MCU 职责、UART 和验收标准见 [方案 A MCU 设计](../design/mcu-a.md)，引脚分配见该文档第 3 节和第 4.6 节。
 
 ## 2. 方案 B：ESP32-S3FH4R2
 
@@ -23,43 +23,49 @@
 | `TLV3501AIDBVR` | 功率板 | 外部过流 comparator |
 | `SN74LVC2G00DCUR` | 功率板 | 过流 fault latch |
 | `SN74LVC2G08DCUR` | 功率板 | driver permit |
-| `TPS62162DSG` | 共用控制电源 | 3.3 V 控制电源 |
+| `TPS62933`（`TPS62933P` 提供 PG） | 共用控制电源 | 3.3 V / 3 A 控制电源 |
 | `TPS61089RNR` | 功率板 | 10 V `GATE_VCC` |
 
-方案 B 的完整 GPIO、ADC、MCPWM、板间接口和复位边界见 [方案 B MCU 设计](../design/mcu-b.md)，引脚分配见 [方案 B MCU 设计](../design/mcu-b.md) 第 3 节，USB-PD 流程见 [方案 B USB PD 设计](../design/pd.md)。
+方案 B 的完整 GPIO、ADC、MCPWM、板间接口和复位边界见 [方案 B MCU 设计](../design/mcu-b.md)，引脚分配见该文档第 3 节，USB-PD 流程见 [方案 B USB PD 设计](../design/pd.md)。方案 B 的 ESP32-S3 USB Serial/JTAG 走用户交互板独立 USB-C 调试口，不复用功率板 PD USB-C 的 `D+/D−`。
 
-## 3. 共用安全约束
+## 3. 方案 C：CH32M030K8U7 单 MCU + I²C OLED
 
-两套方案都必须满足：
+方案 C 不使用 ESP32，也不使用 UART 用户交互板；`CH32M030K8U7` 在功率/控制板上完成采样、保护、充电、USB-C/PD 和焊接控制，并通过 I²C 直接驱动 OLED 显示。功率级、栅极驱动、片上 `CMP2 → TIM1` 过流刹车和 CH32M030 引脚功能复用方案 A 的 CH32M030 部分，见 [方案 A MCU 设计](../design/mcu-a.md)。
 
-- 方案 B 的千安级过流主关断由功率板硬件 comparator 直接撤销 driver permit，不经过 ADC、CPU、I²C、UART 或 RTOS；方案 A 不增加外部保护器件，过流关断由 CH32 片上 `CMP2` 经内部通路触发 `TIM1` 硬件刹车，同样不经过 CPU；
+方案 C 的 3V3 负载只有 CH32M030、I²C OLED 和本地逻辑，使用 `TPS79933DDCR` 200 mA 3.3 V LDO，不使用方案 A/B 的 `TPS62933`。
+
+## 4. 共用安全约束
+
+三套方案都必须满足：
+
+- 方案 B 的千安级过流主关断由功率板硬件 comparator 直接撤销 driver permit，不经过 ADC、CPU、I²C、UART 或 RTOS；方案 A/C 不增加外部保护器件，过流关断由 CH32 片上 `CMP2` 经内部通路触发 `TIM1` 硬件刹车，同样不经过 CPU；
 - 单体过压最终切断由 BW6103 与充电许可硬件链路完成，不依赖 MCU；
-- 方案 B 的 MCU 只发出焊接或充电请求，不能绕过硬件许可；方案 A 的过流刹车在芯片硬件内完成，但布防/撤防窗口和恢复顺序必须按 `mcu-a.md` 3.8 执行；
+- 方案 B 的 MCU 只发出焊接或充电请求，不能绕过硬件许可；方案 A/C 的过流刹车在芯片硬件内完成，布防/撤防窗口和恢复顺序必须按 `mcu-a.md` 3.8 执行；
 - 复位、掉电、brownout、下载、通信中断和未初始化状态默认关闭焊接与充电请求；
-- 两套方案通过静态 BOM/DNI 或 `0 Ω` 配置选择，未选 MCU 不得作为活动总线主机；
+- 三套方案通过静态 BOM/DNI 或 `0 Ω` 配置选择，未选 MCU 不得作为活动总线主机；
 - `0 Ω` 只用于装配选择，不用于运行时总线仲裁。
 
-## 4. 选型对比
+## 5. 选型对比
 
-| 项 | 方案 A | 方案 B |
-| --- | --- | --- |
-| 用户交互 MCU | ESP32-C3 | ESP32-S3FH4R2 |
-| 功率控制 MCU | CH32M030K8U7 | ESP32-S3FH4R2 |
-| USB-PD | CH32M030 直接实现，见 `mcu-a.md` | [方案 B USB PD 设计](../design/pd.md) |
-| USB 数据 | CH32M030 USBFS，`PB0/PB1` 接 USB-C `D+/D−` | ESP32-S3 USB Serial/JTAG |
-| 栅极驱动 | CH32M030 两路 LO 分组输出，每组驱动两只 MOSFET | UCC27624DGN ×2，四路独立 |
-| 放电路径过流保护 | CH32 片上 `ISP1/OPA3 → CMP2` → `TIM1` 内部刹车，无外部器件 | 功率板 TLV3501 → 锁存 → permit → UCC27624 EN |
-| 高速采样 | CH32M030 ADC/定时触发 | ESP32-S3 ADC1 GPIO1 continuous DMA |
-| MCU 间通信 | ESP32-C3 ↔ CH32M030 UART | 单颗 ESP32-S3，无 MCU 间控制 UART |
-| 方案选择 | CH32M030、ESP32-C3 路径 | ESP32-S3、UCC27624、FUSB302 路径 |
+| 项 | 方案 A | 方案 B | 方案 C |
+| --- | --- | --- | --- |
+| 用户交互 MCU | ESP32-C3 | ESP32-S3FH4R2 | 无；CH32M030 直接驱动 I²C OLED |
+| 功率控制 MCU | CH32M030K8U7 | ESP32-S3FH4R2 | CH32M030K8U7 |
+| 3V3 电源 | TPS62933 | TPS62933 | TPS79933DDCR |
+| USB-PD | CH32M030 直接实现，见 `mcu-a.md` | [方案 B USB PD 设计](../design/pd.md) | CH32M030 直接实现 |
+| USB 数据 | CH32M030 USBFS，`PB0/PB1` 接 USB-C `D+/D−` | ESP32-S3 USB Serial/JTAG（用户交互板独立调试 USB-C） | CH32M030 USBFS |
+| 栅极驱动 | CH32M030 两路 LO 分组输出，每组驱动两只 MOSFET | UCC27624DGN ×2，四路独立 | CH32M030 两路 LO 分组输出 |
+| 放电路径过流保护 | CH32 片上 `ISP1/OPA3 → CMP2` → `TIM1` 内部刹车，无外部器件 | 功率板 TLV3501 → 锁存 → permit → UCC27624 EN | 与方案 A 相同 |
+| 高速采样 | CH32M030 ADC/定时触发 | ESP32-S3 ADC1 GPIO1 continuous DMA | CH32M030 ADC/定时触发 |
+| MCU 间通信 | ESP32-C3 ↔ CH32M030 UART | 单颗 ESP32-S3，无 MCU 间控制 UART | 无 |
+| 方案选择 | CH32M030、ESP32-C3 路径 | ESP32-S3、UCC27624、FUSB302 路径 | CH32M030 + I²C OLED 路径 |
 
-## 5. 依据
+## 6. 依据
 
-- [方案 A MCU 设计](../design/mcu-a.md)
-- [方案 A 引脚分配](../design/mcu-a.md)
-- [方案 B MCU 设计](../design/mcu-b.md)
-- [ESP32-S3FH4R2 引脚分配](../design/mcu-b.md)
+- [方案 A MCU 设计与引脚分配](../design/mcu-a.md)
+- [方案 B MCU 设计与引脚分配](../design/mcu-b.md)
 - [方案 B USB PD 设计](../design/pd.md)
+- [3V3 电源选型](ldo.md)
 - [CH32M030 与 PD/栅极驱动调研](../notes/usb-pd-mcu-research.md)
 - [ESP32-S3 迁移研究](../notes/esp32-s3-migration-research.md)
 - [UCC27624DGN 外部栅极驱动器选型](gate-driver.md)

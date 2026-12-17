@@ -44,7 +44,7 @@ OC_LATCH_OK = NOT(FAULT_Q)
 | 清除：`FAULT_CLEAR_N=0` 且 `OC_GOOD=1` | 0 | 1 | 恢复允许请求控制 |
 | 过流持续时清除 | 1 | 0 | 仍然关闭 |
 
-原理图必须按 NAND 真值表标注 `/Q`、`Q`，并在 ERC/仿真中验证上电状态。清除条件还要求固件确认 comparator 已恢复、WELD_PWM 为低、DRIVER_EN_REQ 为低；不能在 driver 仍请求导通时释放 latch。
+原理图必须按 NAND 真值表标注 `/Q`、`Q`，并在 ERC/仿真中验证上电状态。清除条件要求 `WELD_PWM` 为低、`DRIVER_EN_REQ` 为低后再发 `FAULT_CLEAR_N` 脉冲；若 comparator 仍过流，硬件锁存会保持或重新置位。脉冲后确认 `OC_FAULT_MON` 已释放；不能在 driver 仍请求导通时释放 latch。
 
 ## 4. 许可逻辑
 

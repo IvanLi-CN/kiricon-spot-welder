@@ -121,7 +121,7 @@ SN74LVC2G00 FAULT_Q_N = OC_LATCH_OK
 OC_LATCH_OK ────────────────────→ GPIO42 / MCPWM FAULT0
 ```
 
-两门 NAND 的状态定义为 `FAULT_Q = NAND(OC_GOOD, OC_LATCH_OK)`、`OC_LATCH_OK = NAND(FAULT_CLEAR_N, FAULT_Q)`。正常且已清除时 `FAULT_Q=0/OC_LATCH_OK=1`；过流时 `FAULT_Q=1/OC_LATCH_OK=0`；只有在 comparator 已恢复且 `FAULT_CLEAR_N` 产生低脉冲后才恢复许可。GPIO42 接收锁存后的低有效故障电平，不接 comparator 的窄原始脉冲。
+两门 NAND 的状态定义为 `FAULT_Q = NAND(OC_GOOD, OC_LATCH_OK)`、`OC_LATCH_OK = NAND(FAULT_CLEAR_N, FAULT_Q)`。正常且已清除时 `FAULT_Q=0/OC_LATCH_OK=1`；过流时 `FAULT_Q=1/OC_LATCH_OK=0`；只有 comparator 恢复正常且 `FAULT_CLEAR_N` 产生低脉冲后才恢复许可。若 comparator 仍过流，锁存会在清除脉冲期间保持或重新置位故障。GPIO42 接收锁存后的低有效故障电平，不接 comparator 的窄原始脉冲。
 
 ### 3.5 ADC 预算
 
@@ -141,11 +141,13 @@ OC_LATCH_OK ────────────────────→ GPIO
 
 GPIO39 使用 MCPWM 硬件 timer/operator/event 产生单次波形；预焊、间隔和主焊段不得依赖普通任务延时、软件忙等或 GPIO 翻转。GPIO40 只是 `DRIVER_EN_REQ`，真正的 `DRIVER_EN_SAFE` 在功率板由硬件许可逻辑生成。
 
-GPIO42 接收功率板持续有效的 `OC_FAULT_MON`，配置 MCPWM `FAULT0` 作为二级 one-shot/force-low。GPIO41 只有在波形停止、GPIO40 已撤销且 comparator 已恢复后，才允许输出故障清除脉冲。
+GPIO42 接收功率板持续有效的 `OC_FAULT_MON`，配置 MCPWM `FAULT0` 作为二级 one-shot/force-low。GPIO41 只有在波形停止、GPIO40 已撤销且 MCPWM 已停止后才允许输出故障清除脉冲；若 comparator 仍过流，硬件锁存会在脉冲期间保持或重新置位故障。脉冲结束后读取 GPIO42 确认故障已释放；若仍为低，不得重试或继续焊接。
 
 ## 5. I²C、PD 与板间边界
 
 GPIO17/18 通过板间连接器连接 `BQ25792` 与功率板 `FUSB302B`。GPIO13 接收 `FUSB302B INT_N`。ESP32-S3 运行完整 PD policy engine；FUSB302B 只承担 Type-C/PD PHY、FIFO、GoodCRC 和协议辅助。详细流程见 [方案 B USB PD 设计](pd.md)。
+
+GPIO19/20 作为 USB Serial/JTAG，走用户交互板的独立 USB-C 调试口；不复用功率板 PD USB-C 的 `D+/D−`，也不经过板间连接器。
 
 I²C 总线只由当前装配方案的 MCU 驱动。方案 A 与方案 B 使用静态 BOM/DNI 或 `0 Ω` 配置选择 I²C 主机，CH32M030、ESP32-C3 和 ESP32-S3 不会同时成为活动主机。未选方案的上拉、复位、INT、采样和功率控制路径断开或保持安全状态。
 

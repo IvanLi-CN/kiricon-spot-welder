@@ -137,7 +137,7 @@ EN_REQ_OK       = DRIVER_EN_REQ AND OC_GOOD
 DRIVER_EN_SAFE  = EN_REQ_OK AND OC_LATCH_OK
 ```
 
-`DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB。GPIO40 只是请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、comparator 已恢复且状态机确认安全后，才输出低脉冲清除锁存。GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
+`DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB。GPIO40 只是请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销且状态机确认安全后，才输出低脉冲清除锁存；若 comparator 仍过流，锁存会在清除脉冲期间保持或重新置位。脉冲后由 GPIO42 确认锁存已释放；GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
 
 ## 7. 关断瞬态与续流
 
@@ -200,7 +200,7 @@ $$I_{test}=\sqrt{\frac{2E_{AS}}{L}}=\sqrt{\frac{2\times2.3}{1\ \text{mH}}}=68\ \
 1. ESP32 上电、boot strap 采样和 GPIO 尚未初始化；
 2. brownout、硬件 reset、看门狗 reset；
 3. USB Serial/JTAG 下载器接管 GPIO；
-4. TPS62162 3V3 轨掉电；
+4. TPS62933 3V3 轨掉电；
 5. TPS61089 或 UCC27624 VDD 低于 UVLO；
 6. comparator 触发和 latch 锁存；
 7. MCPWM 任务或普通 RTOS 任务卡死。

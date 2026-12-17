@@ -152,7 +152,7 @@ $$I_{LED}=\frac{V_{sense}}{R_{BL}}\quad\Rightarrow\quad 1\ \text{LSB}\approx\fra
 
 ### 4.6 对 3V3 轨的影响
 
-背光为 20 kHz、峰值约 88.7 mA 的脉冲负载；LEDA 旁放置 1 µF X7R，3V3_CTRL 由 TPS62162 的输出电容与控制环承担负载瞬态。采样窗口取整数个 PWM 周期以减少背光纹波进入 ADC；ESP32、INA240 和 FUSB302B 各自就地去耦。
+背光为 20 kHz、峰值约 88.7 mA 的脉冲负载；LEDA 旁放置 1 µF X7R，3V3_CTRL 由 TPS62933 的输出电容与控制环承担负载瞬态。采样窗口取整数个 PWM 周期以减少背光纹波进入 ADC；ESP32、INA240 和 FUSB302B 各自就地去耦。
 
 ### 4.7 轨内负载
 

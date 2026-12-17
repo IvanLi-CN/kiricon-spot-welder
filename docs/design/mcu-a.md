@@ -66,7 +66,7 @@ PB2/PB3 (I2C1) ─────────────────────�
 
 | 引脚 | 网络 | 来源 | 约束 |
 | --- | --- | --- | --- |
-| `VDD33` pin 21 | `3V3` | `TPS62162DSG` 1 A 输出 | 3.3 V 控制/模拟轨；必须直接连接系统 `3V3` 网络 |
+| `VDD33` pin 21 | `3V3` | `TPS62933` 3.3 V 输出 | 3.3 V 控制/模拟轨；必须直接连接系统 `3V3` 网络。方案 C（无 ESP32、I2C OLED 直连）复用本引脚与片上刹车，但 3V3 由 `TPS79933DDCR` LDO 提供 |
 | `VDD8` pin 19 | `VDD8` | CH32 内部高压 LDO，从 `VHV` 生成 | 4.0–10.5 V；`VDD8_SEL` 选择 5–10 V；外接 10 µF 去耦 |
 | `VHV` pin 22 | `VBUS` | USB-C VBUS，经输入保护/OVP | 4.0–29 V；保持 `VDD33 ≤ VDD8 ≤ VHV` |
 | `VSO` pin 10、`VS1/VS2/VS3` pin 14 | `GND_PWR` | 低边驱动参考 | 高侧不使用，`VS` 不悬空 |
@@ -80,7 +80,7 @@ USB-C VBUS ──► VHV pin 22 ──► 内部高压 LDO ──► VDD8 pin 19
                      │                    └── 10 µF 到 GND
                      └── 10 µF 到 GND
 
-系统 3V3（TPS62162DSG，来自 SYS）──► VDD33 pin 21 ──► 内核 LDO、IO、ADC 参考
+系统 3V3（TPS62933，来自 SYS）──► VDD33 pin 21 ──► 内核 LDO、IO、ADC 参考
                                         │
                                         └── 100 nF + 1 µF 到 GND
 
@@ -186,7 +186,7 @@ CH32 PB5 / RX ◄─ 100 Ω ── 排线 ◄── ESP32-C3 GPIO21 / TX
 | 引脚 | 用途 | 约束 |
 | --- | --- | --- |
 | `PA8` pin 31 | `ISENSE_AMP`，`ADC_IN7`，接 INA240 输出 | 100 Ω 串联 + 1 nF；不设分压 |
-| `ISP1` pin 32 | `ISENSE_CMP`，经分压进 OPA3 后接 `CMP2_P` | 47 kΩ / 10 kΩ 衰减 0.1754 + 1 nF；与 `PA8` 同源 |
+| `ISP1` pin 32 | `ISENSE_CMP`，经分压进 OPA3 后接 `CMP2_P` | 47 kΩ / 10 kΩ 衰减 0.1754 + 100 pF；与 `PA8` 同源 |
 
 拓扑：
 
@@ -194,11 +194,13 @@ CH32 PB5 / RX ◄─ 100 Ω ── 排线 ◄── ESP32-C3 GPIO21 / TX
 INA240A1 OUT ──┬── 100 Ω ──┬──► PA8 / ADC_IN7
                │            └── 1 nF ── AGND
                └── 47 kΩ ──┬── 10 kΩ ── AGND
-                            ├── 1 nF ── AGND
+                            ├── 100 pF ── AGND
                             └──► ISP1 pin 32 → OPA3（×4，VF=0.55 V）→ CMP2_P
 ```
 
 计算：4 只并联 MOSFET 的等效 $R_{DS(on)}=0.1125\text{ m\Omega}$，电流 $I$ 产生 $V_{DS}=I\times0.1125\text{ m\Omega}$；INA240 输入先经 1/2 分压、再乘以增益 20，总增益 10，因此 2500 A 时输出 $2500\times0.1125\text{ m}\times10=2.8125\text{ V}$。ADC 单码 0.806 mV 对应电流 $0.806\text{ mV}/(10\times0.1125\text{ m\Omega})\approx0.72\text{ A/LSB}$。输入的 1/2 分压、Kelvin 取样和 INA240 选型见 [current-sense.md](current-sense.md)。ADC 前 RC 截止频率为 $1/(2\pi\times100\times1\text{ n})\approx1.59\text{ MHz}$，不限制 6 ms 脉冲内的波形。
+
+比较器支路 RC：$R_{th}=47\text{ k}\parallel10\text{ k}=8.25\text{ k}\Omega$，C=100 pF，时间常数 $\tau=0.825\ \mu\text{s}$，5τ≈4.1 µs，−3 dB 截止约 193 kHz；该 RC 与 OPA3 唤醒、INA240 建立/过载恢复时间共同决定布防前的 blanking（见 3.8 节）。
 
 `PA8` 独占一路 ADC 通道，焊接窗口内做连续采样，用于电流波形、峰值和能量积分。
 
@@ -255,12 +257,12 @@ NTC：3V3 ── 10 kΩ (1%) ──┬── 1 kΩ ──► PA14 / ADC_IN9
                           │             100 nF ── AGND
                           └── NTC B=3950, 25 °C 10 kΩ ── AGND
 
-接触：WELD_DRAIN ── 47 kΩ ──┬── 43 kΩ ── AGND
-                             │（另有 100 kΩ 下拉到 AGND）
-                             └── 1 kΩ ──► PA7 / ADC_IN2
+接触：WELD_DRAIN ── 100 kΩ ── AGND（R_DRAIN_DET，接在分压前）
+      WELD_DRAIN ── 47 kΩ ──┬── 43 kΩ ── AGND
+                             └── 1 kΩ ──► PA7 / ADC_IN2（100 nF 到 AGND）
 ```
 
-NTC 计算：$V=R_{NTC}/(10\text{ k}+R_{NTC})\times3.3$，25 °C（10 kΩ）得 1.65 V，80 °C（约 1.27 kΩ）得 0.372 V，−40 °C（约 402 kΩ）得 3.22 V；NTC 开路时电压抬到 3.3 V，按饱和故障处理。接触计算：$V_{DRAIN}=V_{ADC}\times(47+43)/43=2.093\times V_{ADC}$，阈值 1.0 V 对应漏极 2.09 V；100 kΩ 下拉在 5.9 V 时约 59 µA、0.35 mW。
+NTC 计算：$V=R_{NTC}/(10\text{ k}+R_{NTC})\times3.3$，25 °C（10 kΩ）得 1.65 V，80 °C（约 1.27 kΩ）得 0.372 V，−40 °C（约 402 kΩ）得 3.22 V；NTC 开路时电压抬到 3.3 V，按饱和故障处理。接触计算：`R_DRAIN_DET` 100 kΩ 接在 `WELD_DRAIN` 对 AGND，位于 47 kΩ 之前，不与 43 kΩ 并联；分压比 $43/(47+43)=0.4778$，5.9 V → 2.819 V，阈值 1.0 V 对应漏极 2.09 V；100 kΩ 在 5.9 V 时约 59 µA、0.35 mW。
 
 注意点：`PA14` 同时是 OPA3 内部输出到 `ADC_IN9` 的通道；只要 `ISP1_SEL_IO=0`，`ADC_IN9` 就仍由 PA14 引脚驱动，NTC 读数不受 OPA3 影响。`PA14` 的 Q_DET1 功能保持关闭（`QDET1_EN=0`）。CH32M030 只有 OTP 过温复位：结温过高时强制复位 MCU，不提供温度数值。数据手册中的 `TS` 是存储温度符号，不是温度传感器。
 
@@ -285,7 +287,7 @@ Q3/Q4 每只：10 kΩ 栅源下拉，源极接 GND_PWR
 VDD8 pin 19 ──► 预驱供电（VGS = VDD8 = 8 V）
 
 INA240 OUT ── 47 kΩ ──┬── 10 kΩ ── AGND
-                      ├── 1 nF ── AGND
+                      ├── 100 pF ── AGND
                       └──► ISP1 pin 32 → OPA3（NSEL=VSS，×4，VF=0.55 V）→ CMP2_P
 CMP2（N 端：内部 4-bit DAC）── CMP2_BK_EN ──► TIM1 刹车输入
 PA13 / TIM1_BKIN 外部引脚 ── 10 kΩ 上拉到 3V3（常态高，外部可强制拉低）
@@ -303,7 +305,7 @@ PA13 / TIM1_BKIN 外部引脚 ── 10 kΩ 上拉到 3V3（常态高，外部�
 
 1. 空闲：`CMP2_BK_EN=0`，清 `TIM1` 的 `BIF`，确认电流为零；
 2. 置 `MOE` 启动 TIM1 单次波形，两路栅极开通；
-3. 等 blanking 结束（栅极开通约 9.2 µs + 比较器支路 RC 100 ns + `CMP2` 传播 30 ns + 余量）后置 `CMP2_BK_EN=1` 布防；
+3. 等 blanking 结束（初始值 50 µs：覆盖栅极开通约 9.2 µs、INA240 建立/过载恢复至少 9.6 µs、比较器支路 RC 5τ≈4.1 µs、OPA3 唤醒最大 1 µs 和 `CMP2` 传播 30 ns，并留余量；首板实测后校准）后置 `CMP2_BK_EN=1` 布防；
 4. 布防窗口内过流：`CMP2` → TIM1 刹车 → `MOE` 异步清零 → 栅极关断，`BIF=1`；
 5. 用 TIM1 比较事件在脉冲结束前提前撤防（`CMP2_BK_EN=0`），脉冲结束后清除因关断饱和产生的 `BIF`。
 
@@ -541,7 +543,7 @@ UART 出现断线、CRC 错误、帧超时、版本不兼容或 ESP32-C3 复位�
 - CH32M030 USBFS 枚举、USB Device 收发和 USB IAP 固件升级正常；
 - CH32M030 与 ESP32-C3 分别掉电时无反向供电且功率级保持关闭；
 - `USBPD0` 的 attach、PDO、Request、Accept/PS_RDY、detach 和 Hard Reset 正常；
-- `ISP1 → OPA3 → CMP2` 阈值档位、迟滞、失调、30 ns 传播延迟及 blanking/撤防窗口满足过流保护时序；栅极输出和 MOSFET VDS 关断波形满足指标。
+- `ISP1 → OPA3 → CMP2` 阈值档位、迟滞、失调、30 ns 传播延迟及 blanking/撤防窗口满足过流保护时序；初始 blanking 不得小于 50 µs，并按首板实测的 INA240 过载恢复、RC 5τ、OPA3 唤醒和栅极开通时间校准；栅极输出和 MOSFET VDS 关断波形满足指标。
 
 ## 10. 依据
 
