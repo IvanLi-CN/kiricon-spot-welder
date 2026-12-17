@@ -122,10 +122,11 @@
 | --- | --- | --- | --- |
 | CH32 两路分组栅极输出 | `PB8/PB10` 作为 `LO0/LO1`（`TIM1_CH1N/CH2N`），各驱动两只并联 MOSFET | 实际 MOSFET、栅极电阻和内部 LDO 设定的 `VDD8` 下测 VGS、源/灌电流和开关波形 | 方案 A 直接替代 UCC27624 的可行性；分组后栅极电荷翻倍 |
 | CH32 复位安全态 | K8U7 无外部 NRST；POR/电源监控/SDI/重启 | 上电、掉电、brownout、SDI 下载、watchdog 和软件复位测两路 gate-low | 防止功率级误导通 |
-| CH32 硬件刹车 | `PA13/TIM1_BKIN` 低有效，10 kΩ 下拉；`BKE=1`、`BKP=0`、`AOE=0`、`OIS1N=OIS2N=0` | 注入 comparator/latch fault，测 `PA13→GATE_A/B` 低延迟、无自动重开、输入开路刹车 | 方案 A 二级封锁 |
+| CH32 片上过流刹车 | `ISP1` 经 47 kΩ/10 kΩ 衰减、OPA3 ×4 + 0.55 V 偏置 → `CMP2_P`，N=内部 4-bit DAC（0.2 V/档），`CMP2_BK_EN` 片内接 `TIM1` 刹车；`BKE=1`、`BKP=0`、`AOE=0`、`OIS=0`；`PA13/TIM1_BKIN` 10 kΩ 上拉 | 注入过流，测 `ISP1/OPA3/CMP2→TIM1→GATE_A/B` 延迟、OPA3 失调与阈值校准、布防/撤防窗口、关断饱和不误触发、无自动重开、软件重新使能 | 方案 A 放电过流主关断（纯片上） |
 | CH32 ADC/定时器 | `PA8/ADC_IN7` 电流采样，`TIM2_CC1` 触发 | 焊窗口连续采样、DMA 丢点和能量积分 | 电流波形与计量 |
-| CH32 USB-PD | `USBPD0`，`PA0/PA1` CC，`PB4` VBUS，`PC5` 电源路径控制 | attach/detach、Source Capabilities、Request、Accept/PS_RDY、Hard Reset 和 VBUS 实测 | 方案 A 直接替代 FUSB302B 的可行性 |
-| 方案 A UART | ESP32-C3 GPIO20/21 ↔ CH32 `PA2/PA3`（`UART1_RM=100`），115200 8N1，CRC-16、100 ms 心跳、300 ms 超时 | 复位、掉电、单方启动和焊接干扰下收发与安全态 | 双 MCU 控制平面 |
-| 方案 A USB | CH32 USBFS `PB0/PB1` 接 USB-C `D+/D−`，Device/IAP | 枚举、CDC 收发、USB IAP 下载；SDI 与 UART 复用不引 SDI | CH32 固件升级与数据通信 |
+| CH32 USB-PD | `USBPD0`，`PA0/PA1` CC，`PB4` VBUS | attach/detach、Source Capabilities、Request、Accept/PS_RDY、Hard Reset 和 VBUS 实测 | 方案 A 直接替代 FUSB302B 的可行性 |
+| 方案 A UART | ESP32-C3 GPIO20/21 ↔ CH32 `PB6/PB5`（`UART1_RM=010`，关闭硬件流控），115200 8N1，CRC-16、100 ms 心跳、300 ms 超时 | 复位、掉电、单方启动和焊接干扰下收发与安全态 | 双 MCU 控制平面 |
+| 方案 A USB 与 SDI | CH32 USBFS `PB0/PB1` 接 USB-C `D+/D−`，Device/IAP；SDI `PA2/PA3` 保留 | 枚举、CDC 收发、USB IAP 下载；SDI 烧录/调试与 USB 同时可用 | CH32 固件升级、调试与数据通信 |
 | ESP32-C3 启动与下载 | GPIO2/8/9 绑带偏置，GPIO20/21 UART0 下载；GPIO18/19 不接通用 USB | 反复上电进入 SPI Boot；BOOT 拉低进入 Joint Download Boot | 固件烧录和恢复 |
-| 方案 A 模拟测量 | PB4/PB5/PB6/PA7/PA14/PA8 | 量程、源阻抗、ADC 校准、PB4 ≤ VDD33−0.9 V | 电压/电流/温度精度 |
+| 方案 A 模拟测量 | PB4/PA14/PA4/PA7/PA8，`ISP1` 经 OPA3/CMP2；总压由 BQ25792 VBAT 读取 | 量程、源阻抗、ADC 校准、PB4 ≤ VDD33−0.9 V；BQ25792 VBAT 精度与 50 ms 新鲜度 | 电压/电流/温度精度 |
+| 方案 A 用户按键 | `PA10`、`PC5` 两个低有效数字输入；`PC5` 由 `VHV` 供电 | 按下/释放去抖；`VHV` 上电和掉电时 `PC5` 不误触发 | 两个本机按键 |

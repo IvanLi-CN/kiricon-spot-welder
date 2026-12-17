@@ -59,8 +59,8 @@ ESP32-S3 不负责单体过压最终切断或千安级过流主关断；软件�
 | 16 | 22 | `JOY_DOWN_N` | GPIO 输入，低有效；RTC GPIO | 10 kΩ 外部上拉 |
 | 17 | 23 | `I2C_SDA` | I²C SDA，共 BQ25792/FUSB302B | 2.2 kΩ 上拉至 3V3 |
 | 18 | 24 | `I2C_SCL` | I²C SCL，共 BQ25792/FUSB302B | 2.2 kΩ 上拉至 3V3 |
-| 19 | 25 | `USB_D_N` | USB Serial/JTAG D− | 保留，不作普通 GPIO |
-| 20 | 26 | `USB_D_P` | USB Serial/JTAG D+ | 保留，不作普通 GPIO |
+| 19 | 25 | `USB_DM` | USB Serial/JTAG D− | 保留，不作普通 GPIO |
+| 20 | 26 | `USB_DP` | USB Serial/JTAG D+ | 保留，不作普通 GPIO |
 | 21 | 27 | `BUZZER` | LEDC/PWM 输出 | 外部晶体管下拉，复位关闭 |
 | 26 | 28 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不放测试点 |
 | 27 | 30 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不放测试点 |
