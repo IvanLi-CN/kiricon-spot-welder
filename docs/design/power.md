@@ -1,6 +1,6 @@
 # 供电架构
 
-本文保留输入、储能、充电、控制电源和焊接瞬态的详细预算；ESP32-S3、PD PHY、3V3 buck、10 V gate boost 和外部 driver 的当前接口以 [pinout.md](pinout.md)、[mcu.md](mcu.md) 及对应选型文档为准。
+本文保留输入、储能、充电、控制电源和焊接瞬态的详细预算；方案 B 的 ESP32-S3、PD PHY、3V3 buck、10 V gate boost 和外部 driver 接口以 [mcu-b.md](mcu-b.md) 及对应选型文档为准。方案 A 的控制器和用户交互板供电边界见 [mcu-a.md](mcu-a.md) 第 3.3 节。
 
 ## 1. 输入规格
 
@@ -13,6 +13,9 @@
 | 保护 | VBUS 保险、反灌/OVP 和 BQ25792 电源路径控制 |
 
 FUSB302B10MPX 只提供 Type-C/PD PHY；PD policy engine 运行在 ESP32-S3。协商、VBUS 确认和充电许可完成前，BQ25792 的充电请求与 TPS2553 辅助通路均保持关闭。
+
+
+本电源树、3V3 负载预算和 ESP32-S3 峰值假设适用于方案 B；方案 A 的 CH32M030、ESP32-C3、屏幕和蜂鸣器使用同一 TPS62162DSG 3V3 控制轨；CH32M030 的 VDD33 直接连接 `3V3` 网络，供电边界见 [mcu-a.md](mcu-a.md) 第 3.3 节。
 
 ## 2. 电源树
 
@@ -183,8 +186,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 
 ## 10. 依据
 
-- [ESP32-S3FH4R2 引脚分配](pinout.md)
-- [ESP32-S3 MCU 设计](mcu.md)
+- [方案 B MCU 设计与引脚分配](mcu-b.md)
 - [BQ25792 充电设计](charging.md)
 - [均衡与过压保护](balancing-and-ovp.md)
 - [3V3 regulator 选型](../selection/ldo.md)

@@ -1,7 +1,7 @@
-# 当前架构基线
+# 方案 A/B 架构基线
 
-当前设计基线为 `ESP32-S3FH4R2`、`FUSB302B10MPX`、外部 `UCC27624DGN` 栅极驱动器、`TLV3501AIDBVR` 过流比较器、`SN74LVC2G00DCUR` 故障锁存、`SN74LVC2G08DCUR` 驱动许可、`TPS62162DSG` 3V3 buck 和 `TPS61089RNR` 10 V gate boost。
+本项目保留两套可静态装配的 MCU 方案：方案 A 为 `CH32M030K8U7 + ESP32-C3`，方案 B 为 `ESP32-S3FH4R2`。两套方案共用点焊功率级、充电储能和独立硬件保护边界；实际装配时只能启用一套 MCU、总线和控制信号路径。
 
-完整 GPIO、封装脚、复位态和未使用脚只以 [pinout.md](../design/pinout.md) 为准；当前设计不保留其他 MCU 的 GPIO、模拟前端、栅极驱动或定时器接口。
+方案 A 的完整职责、UART、采样、USB-C/PD 和引脚分配见 [方案 A MCU 设计](../design/mcu-a.md)；方案 B 的完整 GPIO、ADC、MCPWM、板间接口、复位边界和引脚分配见 [方案 B MCU 设计](../design/mcu-b.md)。
 
-迁移原因、验证要求和器件依据见 [ADR 0001](../adr/0001-esp32-s3-mcu-migration.md)、[ESP32-S3 迁移研究](esp32-s3-migration-research.md) 和 [待验证项](open-questions.md)。
+方案 B 的 ESP32-S3 架构决策见 [ADR 0001](../adr/0001-esp32-s3-mcu-migration.md)；两套方案的静态装配选择和安全边界见 [ADR 0002](../adr/0002-dual-mcu-assembly-options.md)。

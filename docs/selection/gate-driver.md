@@ -82,5 +82,5 @@ UCC27624 的 EN 关断传播延迟、TLV3501 comparator 延迟、latch 延迟、
 
 - [TI UCC27624 Datasheet SLUSE44E](https://www.ti.com/lit/ds/symlink/ucc27624.pdf)
 - [MOSFET 选型](mosfet.md)
-- [ESP32-S3FH4R2 引脚分配](../design/pinout.md)
+- [ESP32-S3FH4R2 引脚分配](../design/mcu-b.md)
 - [栅极驱动设计](../design/gate-drive.md)

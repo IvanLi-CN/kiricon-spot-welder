@@ -1,5 +1,7 @@
 # 栅极驱动
 
+本文描述方案 B 使用 `UCC27624DGN` ×2 的外部栅极驱动实现。方案 A 由 `CH32M030K8U7` 的 `LO0/LO1` 在 `PB8/PB10` 上输出两路分组栅极控制，每组驱动两只并联 MOSFET，不装配 `UCC27624DGN`，详见 [方案 A MCU 设计](mcu-a.md)。外部 comparator、故障锁存和过流 permit 的安全要求仍适用于两套方案。
+
 放电开关为 4 只 [HYG006N04LS1TA](../selection/mosfet.md) 并联、低边配置，源极接电容组负极（功率地）。MCU 不连接 MOSFET 栅极；`UCC27624DGN` ×2 提供四路独立低边驱动，`TLV3501AIDBVR`、`SN74LVC2G00DCUR` 与 `SN74LVC2G08DCUR` 提供不依赖 CPU 的主关断许可。
 
 ## 1. 决定驱动需求的参数
@@ -197,7 +199,7 @@ $$I_{test}=\sqrt{\frac{2E_{AS}}{L}}=\sqrt{\frac{2\times2.3}{1\ \text{mH}}}=68\ \
 
 1. ESP32 上电、boot strap 采样和 GPIO 尚未初始化；
 2. brownout、硬件 reset、看门狗 reset；
-3. USB Serial/JTAG 或 UART0 下载器接管 GPIO；
+3. USB Serial/JTAG 下载器接管 GPIO；
 4. TPS62162 3V3 轨掉电；
 5. TPS61089 或 UCC27624 VDD 低于 UVLO；
 6. comparator 触发和 latch 锁存；
@@ -236,7 +238,7 @@ ESP32 看门狗只作为监督和恢复机制，不能代替 MCPWM one-shot 或�
 
 - [外部栅极驱动器选型](../selection/gate-driver.md)
 - [过流比较器与故障锁存选型](../selection/overcurrent.md)
-- [ESP32-S3FH4R2 引脚分配](pinout.md)
+- [ESP32-S3FH4R2 引脚分配](mcu-b.md)
 - [栅极驱动电源选型](../selection/gate-supply.md)
 - [MOSFET 选型](../selection/mosfet.md)
 - [续流二极管选型](../selection/freewheel-diode.md)

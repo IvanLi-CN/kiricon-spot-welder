@@ -1,18 +1,18 @@
 # 控制与状态机
 
-本文覆盖 ESP32-S3 的控制职责、冻结 GPIO 和充电控制边界。接触检测与自动触发见 [trigger-and-interlock.md](trigger-and-interlock.md)，过压保护见 [balancing-and-ovp.md](balancing-and-ovp.md)，完整引脚见 [pinout.md](pinout.md)。
+本文记录方案 B 的控制职责、冻结 GPIO 和充电控制边界。方案 A 的控制器边界见 [方案 A MCU 设计](mcu-a.md)；接触检测与自动触发见 [trigger-and-interlock.md](trigger-and-interlock.md)，过压保护见 [balancing-and-ovp.md](balancing-and-ovp.md)，方案 B 的完整引脚见 [mcu-b.md](mcu-b.md)。
 
 ## 1. MCU 职责
 
-ESP32-S3 负责：
+方案 B 的 ESP32-S3 负责：
 
-- 读取 GPIO16 按键、GPIO5 接触检测、GPIO2/4 电容总压/中点、GPIO6 NTC、GPIO7 背光和 GPIO1 电流波形；
+- 读取五向摇杆 GPIO10/16/43/44/47、GPIO5 接触检测、GPIO2/4 电容总压/中点、GPIO6 NTC、GPIO7 背光和 GPIO1 电流波形；
 - 管理 SAFE/AUTO 状态、充电请求、PD policy、显示和日志；
 - 通过 FUSB302B 完成 USB PD 协商，并把结果交给 BQ25792/硬件许可链路；
 - 通过 GPIO39 MCPWM 产生预焊、间隔和主焊命令；
 - 记录 GPIO42 锁存 fault、driver fault 和单体过压报警。
 
-ESP32-S3 不负责：
+方案 B 的 ESP32-S3 不负责：
 
 - 单体过压的最终切断；
 - 千安级过流主关断；
@@ -49,4 +49,4 @@ ESP32、FUSB302B、显示和模拟采样使用 `3V3_CTRL`；UCC27624 使用独�
 
 ## 6. 保护状态显示
 
-屏幕继续显示电容组总压、两节计算电压、充电状态、硬件许可状态、PD 档位、driver/fault 锁存状态和最近一次单体故障来源。`PACK_V`、`MID_V`、电流波形和 NTC 的固定通道见 [mcu.md](mcu.md)；所有 GPIO 号见 [pinout.md](pinout.md)。
+屏幕继续显示电容组总压、两节计算电压、充电状态、硬件许可状态、PD 档位、driver/fault 锁存状态和最近一次单体故障来源。方案 B 的 `PACK_V`、`MID_V`、电流波形、NTC 固定通道和全部 GPIO 见 [mcu-b.md](mcu-b.md)。

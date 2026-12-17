@@ -84,4 +84,4 @@ OC_GOOD + FAULT_CLEAR_N → SN74LVC2G00 latch ─┘
 - [TI TLV3501 Datasheet SBOS321E](https://www.ti.com/lit/ds/symlink/tlv3501.pdf)
 - [TI SN74LVC2G00 Datasheet SCES193N](https://www.ti.com/lit/ds/symlink/sn74lvc2g00.pdf)
 - [TI SN74LVC2G08 Datasheet](https://www.ti.com/lit/ds/symlink/sn74lvc2g08.pdf)
-- [ESP32-S3FH4R2 引脚分配](../design/pinout.md)
+- [ESP32-S3FH4R2 引脚分配](../design/mcu-b.md)

@@ -1,6 +1,8 @@
 # 总体设计
 
-## 1. 系统架构
+## 1. 方案 B 系统架构
+
+本设计保留方案 A 与方案 B 两套 MCU 装配方案。下图展示方案 B 的 MCU、PD 和功率控制连接；方案 A 的 MCU、UART 和 USB-C/PD 见 [方案 A MCU 设计](mcu-a.md)。两种方案共用点焊功率级、储能、均衡与硬件保护原则。
 
 ```mermaid
 flowchart LR
@@ -21,7 +23,7 @@ flowchart LR
   OVP -->|CE 切断| CHG
 ```
 
-电源树与各轨电压见 [power.md](power.md)，PD 协议与联锁见 [pd.md](pd.md)。
+方案 B 的电源树与各轨电压见 [power.md](power.md)，PD 协议与联锁见 [pd.md](pd.md)。
 
 ## 2. 能量预算
 

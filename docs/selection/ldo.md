@@ -2,7 +2,7 @@
 
 ## 1. 选定器件
 
-**选定 `TPS62162DSG`**，固定 3.3 V、1 A synchronous buck，输入来自 `SYS = 3.75–6.04 V`。它替代旧的 200 mA 级 LDO，并为 ESP32-S3FH4R2 的 Wi-Fi/PSRAM 峰值、显示、FUSB302B、INA240 和逻辑负载提供电流余量。
+**方案 B 选定 `TPS62162DSG`**，固定 3.3 V、1 A synchronous buck，输入来自 `SYS = 3.75–6.04 V`。它替代旧的 200 mA 级 LDO，并为方案 B 的 ESP32-S3FH4R2、显示、FUSB302B、INA240 和逻辑负载提供电流余量；方案 A 的双 MCU 与用户交互板负载需要单独核算。
 
 TI 数据手册（SLVSAM2E）给出的关键参数：输入 3–17 V、固定 3.3 V 版本、最高 1 A 输出、100% duty-cycle mode、2.25 MHz typical switching、Power Good、短路保护和热保护。选用 `DSG` WSON-8 PowerPAD 封装；按数据手册参考设计使用 2.2 µH 电感、输入 10 µF、输出 22 µF（有效电容值需按 DC bias 降额复核）。
 
@@ -61,5 +61,5 @@ ESP32 3V3、FUSB302B、显示逻辑、INA240、TLV3501 和 74LVC 使用 `3V3_CTR
 ## 7. 官方依据
 
 - [TI TPS62162 Datasheet SLVSAM2E](https://www.ti.com/lit/ds/symlink/tps62162.pdf)
-- [ESP32-S3FH4R2 引脚分配](../design/pinout.md)
+- [ESP32-S3FH4R2 引脚分配](../design/mcu-b.md)
 - [电源架构](../design/power.md)

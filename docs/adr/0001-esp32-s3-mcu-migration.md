@@ -1,16 +1,16 @@
-# ADR 0001：MCU 迁移至 ESP32-S3FH4R2
+# ADR 0001：方案 B 采用 ESP32-S3FH4R2
 
-- 状态：已接受，器件与 pin table 已冻结
+- 状态：已接受，方案 B 器件与 pin table 已冻结
 - 日期：2026-12-15
-- 范围：主控、USB PD PHY、3V3/GATE_VCC、电流保护、栅极驱动与 GPIO 分配
+- 范围：方案 B 的主控、USB PD PHY、3V3/GATE_VCC、电流保护、栅极驱动与 GPIO 分配
 
 ## 决策
 
-主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，3V3 控制电源采用 `TPS62162DSG`，栅极电源采用 `TPS61089RNR`，放电 MOSFET 栅极采用 `UCC27624DGN` ×2。快速过流主关断由 `TLV3501AIDBVR`、`SN74LVC2G00DCUR` 和 `SN74LVC2G08DCUR` 组成的外部硬件链路直接撤销 driver permit，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。
+方案 B 的主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，3V3 控制电源采用 `TPS62162DSG`，栅极电源采用 `TPS61089RNR`，放电 MOSFET 栅极采用 `UCC27624DGN` ×2。快速过流主关断由 `TLV3501AIDBVR`、`SN74LVC2G00DCUR` 和 `SN74LVC2G08DCUR` 组成的外部硬件链路直接撤销 driver permit，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。方案 A 的架构边界另见 ADR 0002。
 
 ## GPIO 与调试策略
 
-`ESP32-S3FH4R2` 使用 QFN56 封装。GPIO26–GPIO32 由片内 Flash/PSRAM 占用；GPIO0、3、45、46 不分配给功能电路；GPIO19/20 保留 USB Serial/JTAG；GPIO43/44 保留 UART0；GPIO39–42 释放给焊接波形和故障控制。完整 GPIO/封装脚/复位态表见 [pinout.md](../design/pinout.md)。
+`ESP32-S3FH4R2` 使用 QFN56 封装。GPIO26–GPIO32 由片内 Flash/PSRAM 占用；GPIO0、3、45、46 不分配给功能电路；GPIO19/20 保留 USB Serial/JTAG；GPIO43/44 作为五向摇杆左右输入，不引出 UART0；GPIO39–42 释放给焊接波形和故障控制。完整 GPIO/封装脚/复位态表见 [mcu-b.md](../design/mcu-b.md)。
 
 ## 外部器件
 
@@ -42,7 +42,7 @@
 
 ## 依据
 
-- [ESP32-S3FH4R2 引脚分配](../design/pinout.md)
+- [ESP32-S3FH4R2 引脚分配](../design/mcu-b.md)
 - [外部栅极驱动器选型](../selection/gate-driver.md)
 - [过流比较器与故障锁存选型](../selection/overcurrent.md)
 - [3V3 regulator 选型](../selection/ldo.md)

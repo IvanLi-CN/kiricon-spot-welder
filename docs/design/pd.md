@@ -1,8 +1,10 @@
-# USB Power Delivery 设计
+# 方案 B：USB Power Delivery 设计
+
+本文只适用于方案 B：`ESP32-S3FH4R2` 位于用户交互板，`FUSB302B10MPX` 位于功率板。方案 A 的 USB-C/PD 实现记录在 [方案 A MCU 设计](mcu-a.md) 中。
 
 ## 1. 架构
 
-本项目使用 `FUSB302B` 作为 USB Type-C PD PHY，使用 `ESP32-S3FH4R2` 运行 PD policy engine。FUSB302B 通过 I²C 与 BQ25792 共用 SDA/SCL，并以独立 `INT_N` 通知 ESP32；USB-C 的 VBUS 仍需经过外部输入保护和充电器电源路径。
+方案 B 使用 `FUSB302B` 作为 USB Type-C PD PHY，使用用户交互板上的 `ESP32-S3FH4R2` 运行 PD policy engine。FUSB302B 通过板间 I²C 与 BQ25792 共用 SDA/SCL，并以独立 `INT_N` 通知 ESP32；USB-C 的 VBUS 仍需经过外部输入保护和充电器电源路径。
 
 ```mermaid
 sequenceDiagram
@@ -28,24 +30,24 @@ FUSB302B 不负责完整的 PD policy。PD message 的选择、状态转换和�
 
 ## 3. ESP32 PD policy engine
 
-固件至少覆盖：
+固件覆盖：
 
 - unattached、attach、detach 和方向识别；
-- Sink/Source 能力读取与目标 PDO 选择；
+- Sink/Source 能力读取与 PDO 选择；
 - Request、Accept、Reject、Wait、PS_RDY；
 - Message ID、GoodCRC、超时、Soft Reset、Hard Reset 和重试；
 - VBUS 达标确认与异常回退；
 - detach、brownout、VBUS 异常时关闭充电请求；
 - 协商结果与 `POWER_OK`、单体过压许可和焊接状态的联锁。
 
-FUSB302B 的 TX/RX FIFO 由 I²C 访问，`INT_N` 为开漏输出，必须配置外部上拉并处理 FIFO 溢出、总线恢复和异常中断。
+FUSB302B 的 TX/RX FIFO 由 I²C 访问，`INT_N` 为开漏输出，配置外部上拉并处理 FIFO 溢出、总线恢复和异常中断。
 
 ## 4. 充电联锁
 
 ```text
 FUSB302B + ESP32 PD policy
              │
-             ├─ VBUS target/actual check
+             ├─ VBUS actual check
              ├─ charger configuration
              └─ POWER_OK
 
@@ -58,16 +60,16 @@ PD 协商成功不等于允许充电。只有 VBUS 实测、BQ25792 配置、`CE
 
 ## 5. 电压档位
 
-目标档位继续为 5 V、9 V、12 V；实际 PDO 由适配器能力决定。固件应记录目标 PDO、实际 VBUS、BQ25792 状态和降级原因。5 V 输入时充电电流和升压能力按 [charging.md](charging.md) 的功率预算执行，不得把 PD 请求电压当作已确认的 VBUS。
+方案 B 请求 5 V、9 V、12 V 档位；实际 PDO 由适配器能力决定。固件记录选择的 PDO、实际 VBUS、BQ25792 状态和降级原因。5 V 输入时充电电流和升压能力按 [charging.md](charging.md) 的功率预算执行，不把 PD 请求电压当作已确认的 VBUS。
 
 ## 6. 保护行为
 
 | 事件 | 动作 |
 | --- | --- |
 | attach 失败 | 保持充电关闭 |
-| Source Capabilities 不含目标档 | 选择安全降级档或保持关闭 |
+| Source Capabilities 不含请求档位 | 选择安全降级档或保持关闭 |
 | Request 被 Reject/Wait | 按策略重试或保持关闭 |
-| VBUS 未达到目标 | 关闭充电请求，记录故障 |
+| VBUS 未达到请求档位 | 关闭充电请求，记录故障 |
 | detach / Hard Reset | 立即关闭充电请求，等待重新协商 |
 | 单体过压 | 由硬件许可逻辑切断，不等待 PD 固件 |
 | ESP32 reset/brownout | 外部默认偏置关闭充电与 driver |
@@ -80,11 +82,11 @@ PD 协商成功不等于允许充电。只有 VBUS 实测、BQ25792 配置、`CE
 - VBUS 保留保险、反灌保护和必要的 load switch/OVP；
 - FUSB302B、BQ25792 和 ESP32 的 I²C 地址、复位和掉电状态完成总线级核对。
 
-## 8. 待验证
+## 8. 验收标准
 
 | 项 | 方法 | 判据 |
 | --- | --- | --- |
-| 5/9/12 V PDO | 使用目标适配器协商 | 目标档位与实际 VBUS 一致 |
+| 5/9/12 V PDO | 使用 5/9/12 V PD 适配器协商 | 请求档位与实际 VBUS 一致 |
 | detach during charge | 运行中拔出 USB-C | 充电请求及时关闭 |
 | Hard Reset | 注入协议异常或使用测试器 | 关闭充电并可重新协商 |
 | VBUS 异常 | 限压/限流电源与异常适配器 | 不允许过充、不触发 brownout |

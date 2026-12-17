@@ -1,8 +1,10 @@
 # 均衡与过压保护设计
 
-本文只覆盖**电容组**的**过压保护**与**均衡**。术语见 [GLOSSARY.md](../../GLOSSARY.md)；充电拓扑见 [charging.md](charging.md)，点焊主回路见 [overview.md](overview.md)。ESP32-S3 的系统接口以 [pinout.md](pinout.md) 为唯一来源。
+本文只覆盖**电容组**的**过压保护**与**均衡**。术语见 [GLOSSARY.md](../../GLOSSARY.md)；充电拓扑见 [charging.md](charging.md)，点焊主回路见 [overview.md](overview.md)。文中的 MCU 采集与充电请求接口是方案 B 定义，方案 A 的对应边界见 [mcu-a.md](mcu-a.md)；方案 B 的系统接口以 [mcu-b.md](mcu-b.md) 为唯一来源。
 
 ## 1. 职责划分
+
+表中 MCU 状态采集和 `MAIN_REQ`/`AUX_REQ` 的 GPIO 归属按方案 B 定义；方案 A 的 MCU 接口见 [mcu-a.md](mcu-a.md)。独立单体过压切断与均衡硬件对两种方案均适用。
 
 | 功能 | 承担者 | 依赖 MCU |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 # 待验证项
 
-本文件只保留尚未通过实测或计算验收的事项；主控 GPIO、外部 driver、过流链路、电源器件型号和关键接口已在 [pinout.md](../design/pinout.md)、各设计文档及选型文档中锁定。每项验证完成后，应把结论并入对应设计文档，并删除或关闭本项。
+本文件只保留尚未通过实测或计算验收的事项；方案 B 的 GPIO、外部 driver、过流链路和关键接口已在 [mcu-b.md](../design/mcu-b.md) 锁定；电源器件型号与各轨预算以 [power.md](../design/power.md) 和 `selection/` 为准。方案 A 的接口和供电边界已在 [mcu-a.md](../design/mcu-a.md) 锁定。每项验证完成后，应把结论并入对应设计文档，并删除或关闭本项。
 
 ## 1. 焊接工艺
 
@@ -38,7 +38,7 @@
 | --- | --- | --- | --- |
 | FH4R2 pin table | QFN56 GPIO 与封装脚已冻结 | 原理图 ERC、封装库逐脚核对 | 原理图/PCB 正确性 |
 | strap 默认态 | GPIO0/3/45/46 未分配 | 上电示波器测 strap 与 driver permit | 启动可靠性 |
-| USB Serial/JTAG、UART0 | GPIO19/20 与 43/44 保留 | USB 下载、UART ROM 日志、恢复流程测试 | 维修与固件恢复 |
+| USB Serial/JTAG | GPIO19/20 保留；UART0 不引出 | USB 下载、监视器、恢复流程测试 | 维修与固件恢复 |
 | ADC1 高速采样 | GPIO1/ADC1_CH0，100 kSPS continuous DMA | 连续采集 10 ms，核对时间戳/丢点 | Joule 计量 |
 | ADC1 慢速通道 | GPIO2、4–9 | 量程、attenuation、源阻抗、RC 评估 | 电压/温度/接触测量 |
 | ADC2 边界 | GPIO11/12 默认数字报警输入，不运行关键连续 DMA | 启动、报警和 Wi-Fi 场景检查 | 避免 ADC2 controller 限制 |
@@ -97,7 +97,7 @@
 
 | 项 | 当前状态 | 影响 |
 | --- | --- | --- |
-| 接触检测阈值 | 漏极约 3.0 V；理论悬空 0 V、接触 5.9 V | 误触发与漏触发 |
+| 接触检测阈值 | ADC 1.0 V；方案 B 对应漏极约 3.0 V，方案 A 对应约 2.1 V；理论悬空 0 V、接触 5.9 V | 误触发与漏触发 |
 | 倒计时默认值 | 3 s 是估计 | 试焊后调 1–5 s |
 | 30 s 超时 | 估计值 | 实际焊一个电极计时，决定是否需要 60 s |
 | MOSFET 短路无法检测 | 短路后漏极电平与正常关断相同 | 电容 14.4 kJ 可能持续放电，需操作规范 |
@@ -114,4 +114,18 @@
 5. 验证 FUSB302B PD attach/Request/Accept/PS_RDY/detach/Hard Reset 和 BQ25792 许可。
 6. 最后做显示、背光、接触状态机和完整焊接工艺扫描。
 
-当前验证接口只以 [pinout.md](../design/pinout.md)、[MCU 设计](../design/mcu.md) 和 [ADR 0001](../adr/0001-esp32-s3-mcu-migration.md) 为准。
+方案 B 的验证接口只以 [方案 B MCU 设计](../design/mcu-b.md) 和 [ADR 0001](../adr/0001-esp32-s3-mcu-migration.md) 为准；第 1–8 节均为方案 B，方案 A 见第 9 节。
+
+## 9. 方案 A
+
+| 项 | 当前设计 | 验证方法 | 影响 |
+| --- | --- | --- | --- |
+| CH32 两路分组栅极输出 | `PB8/PB10` 作为 `LO0/LO1`（`TIM1_CH1N/CH2N`），各驱动两只并联 MOSFET | 实际 MOSFET、栅极电阻和内部 LDO 设定的 `VDD8` 下测 VGS、源/灌电流和开关波形 | 方案 A 直接替代 UCC27624 的可行性；分组后栅极电荷翻倍 |
+| CH32 复位安全态 | K8U7 无外部 NRST；POR/电源监控/SDI/重启 | 上电、掉电、brownout、SDI 下载、watchdog 和软件复位测两路 gate-low | 防止功率级误导通 |
+| CH32 硬件刹车 | `PA13/TIM1_BKIN` 低有效，10 kΩ 下拉；`BKE=1`、`BKP=0`、`AOE=0`、`OIS1N=OIS2N=0` | 注入 comparator/latch fault，测 `PA13→GATE_A/B` 低延迟、无自动重开、输入开路刹车 | 方案 A 二级封锁 |
+| CH32 ADC/定时器 | `PA8/ADC_IN7` 电流采样，`TIM2_CC1` 触发 | 焊窗口连续采样、DMA 丢点和能量积分 | 电流波形与计量 |
+| CH32 USB-PD | `USBPD0`，`PA0/PA1` CC，`PB4` VBUS，`PC5` 电源路径控制 | attach/detach、Source Capabilities、Request、Accept/PS_RDY、Hard Reset 和 VBUS 实测 | 方案 A 直接替代 FUSB302B 的可行性 |
+| 方案 A UART | ESP32-C3 GPIO20/21 ↔ CH32 `PA2/PA3`（`UART1_RM=100`），115200 8N1，CRC-16、100 ms 心跳、300 ms 超时 | 复位、掉电、单方启动和焊接干扰下收发与安全态 | 双 MCU 控制平面 |
+| 方案 A USB | CH32 USBFS `PB0/PB1` 接 USB-C `D+/D−`，Device/IAP | 枚举、CDC 收发、USB IAP 下载；SDI 与 UART 复用不引 SDI | CH32 固件升级与数据通信 |
+| ESP32-C3 启动与下载 | GPIO2/8/9 绑带偏置，GPIO20/21 UART0 下载；GPIO18/19 不接通用 USB | 反复上电进入 SPI Boot；BOOT 拉低进入 Joint Download Boot | 固件烧录和恢复 |
+| 方案 A 模拟测量 | PB4/PB5/PB6/PA7/PA14/PA8 | 量程、源阻抗、ADC 校准、PB4 ≤ VDD33−0.9 V | 电压/电流/温度精度 |
