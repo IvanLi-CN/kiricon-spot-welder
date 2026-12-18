@@ -10,7 +10,7 @@
 | 方案 B | ESP32-S3FH4R2 | ESP32-S3FH4R2 | ESP32-S3 + UCC27624DGN + FUSB302B | [mcu-b.md](design/mcu-b.md)、[pd.md](design/pd.md) |
 | 方案 C | CH32M030K8U7 | 无（I²C OLED 直连 CH32） | CH32M030 | 复用 [mcu-a.md](design/mcu-a.md) 的 CH32M030 功率/控制部分 |
 
-每次装配只启用一套方案；三套方案共用功率级、充电储能和硬件保护。
+每次装配只启用一套方案；三套方案共用功率级、充电储能和单体过压硬件保护，放电路径的过流保护按方案区分。
 
 ## 需求与入口
 
@@ -38,7 +38,6 @@
 | [energy-storage.md](design/energy-storage.md) | 2S 超级电容组、储能与均压 |
 | [welding-head.md](design/welding-head.md) | 焊笔、焊针与回路路径 |
 | [pcb-layout.md](design/pcb-layout.md) | 分区、功率回路、Kelvin 与板间布局 |
-| [overview.md](design/overview.md) | 能量预算、储能、充电、放电、效率与验收 |
 
 ## 选型
 
