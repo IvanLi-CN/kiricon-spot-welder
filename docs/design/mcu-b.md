@@ -22,7 +22,7 @@ ESP32-S3 负责：
 - 读取板间传来的 `ISENSE_AMP`、电容电压、接触、温度、栅极电源和 VBUS 测量；
 - 运行 SAFE、CHECK、AUTO、DEBOUNCE、COUNTDOWN、FIRING、COOLDOWN 和 FAULT 状态机；
 - 通过 MCPWM 产生预焊、间隔和主焊波形请求；
-- 产生 `MAIN_REQ`、`AUX_REQ`、`DRIVER_EN_REQ` 和 `FAULT_CLEAR_N`；
+- 产生 `CHARGE_REQ`、`DRIVER_EN_REQ` 和 `FAULT_CLEAR_N`；
 - 读取 `OC_FAULT_MON` 与单体过压身份，记录和显示故障；
 - 保存参数、ADC/INA240 校准系数、等效 `Rds(on)`、电容容量和故障计数。
 
@@ -34,7 +34,7 @@ ESP32-S3 不负责单体过压最终切断或千安级过流主关断；软件�
 
 方案 B 保留 `USB Serial/JTAG` 作为主调试与恢复接口，因此 GPIO19/GPIO20 保留给 USB D−/D+；GPIO39–GPIO42 释放给功率控制。GPIO0、GPIO3、GPIO45、GPIO46 不分配给功能电路。GPIO26–GPIO32 不得复用，它们由 FH4R2 片内 Flash/PSRAM 使用。GPIO43/GPIO44 作为五向摇杆左右输入，方案 B 不引出 UART0。
 
-这是 `ESP32-S3FH4R2` QFN56 的正式 pin table。封装脚号来自 Espressif ESP32-S3 Series Datasheet v2.2 Table 2-1；数字外设使用 GPIO Matrix。`GPIO15`、`GPIO16` 未连接 32.768 kHz 晶振，因此分别作为 `AUX_REQ` 和五向摇杆下输入。
+这是 `ESP32-S3FH4R2` QFN56 的正式 pin table。封装脚号来自 Espressif ESP32-S3 Series Datasheet v2.2 Table 2-1；数字外设使用 GPIO Matrix。`GPIO15` 未连接 32.768 kHz 晶振，现改为 NC；`GPIO16` 作为五向摇杆下输入。
 
 ### 3.2 完整 pin table
 
@@ -54,21 +54,21 @@ ESP32-S3 不负责单体过压最终切断或千安级过流主关断；软件�
 | 11 | 16 | `CELL1_OV_N` | ADC2_CH0 / 数字输入 | 外部保护级 4.7 kΩ 上拉；报警为低 |
 | 12 | 17 | `CELL2_OV_N` | ADC2_CH1 / 数字输入 | 外部保护级 4.7 kΩ 上拉；报警为低 |
 | 13 | 18 | `FUSB302_INT_N` | GPIO 输入，中断 | FUSB302B 开漏输出，4.7 kΩ 上拉 |
-| 14 | 19 | `MAIN_REQ` | GPIO 输出，高有效请求 | 10 kΩ 外部下拉；复位不请求 |
-| 15 | 21 | `AUX_REQ` | GPIO 输出，高有效请求；RTC GPIO | 不接 32 kHz 晶振；10 kΩ 外部下拉 |
+| 14 | 19 | `CHARGE_REQ` | GPIO 输出，高有效请求 | 10 kΩ 外部下拉；复位不请求 |
+| 15 | 21 | `NC` | 不分配 | 不接外部电路 |
 | 16 | 22 | `JOY_DOWN_N` | GPIO 输入，低有效；RTC GPIO | 10 kΩ 外部上拉 |
 | 17 | 23 | `I2C_SDA` | I²C SDA，共 BQ25792/FUSB302B | 2.2 kΩ 上拉至 3V3 |
 | 18 | 24 | `I2C_SCL` | I²C SCL，共 BQ25792/FUSB302B | 2.2 kΩ 上拉至 3V3 |
 | 19 | 25 | `USB_DM` | USB Serial/JTAG D− | 保留，不作普通 GPIO |
 | 20 | 26 | `USB_DP` | USB Serial/JTAG D+ | 保留，不作普通 GPIO |
 | 21 | 27 | `BUZZER` | LEDC/PWM 输出 | 外部晶体管下拉，复位关闭 |
-| 26 | 28 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不放测试点 |
-| 27 | 30 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不放测试点 |
-| 28 | 31 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不放测试点 |
-| 29 | 32 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不放测试点 |
-| 30 | 33 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不放测试点 |
-| 31 | 34 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不放测试点 |
-| 32 | 35 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不放测试点 |
+| 26 | 28 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不接外部电路 |
+| 27 | 30 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不接外部电路 |
+| 28 | 31 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不接外部电路 |
+| 29 | 32 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不接外部电路 |
+| 30 | 33 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不接外部电路 |
+| 31 | 34 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不接外部电路 |
+| 32 | 35 | `IN_PACKAGE_MEMORY` | FH4R2 Flash/PSRAM | 禁止复用，不接外部电路 |
 | 33 | 38 | `LCD_MOSI` | SPI2 MOSI，经 GPIO Matrix | 复位保持低电平 |
 | 34 | 39 | `LCD_SCK` | SPI2 SCK，经 GPIO Matrix | 复位保持低电平 |
 | 35 | 40 | `LCD_CS_N` | SPI2 CS，低有效 | 10 kΩ 外部上拉 |
@@ -155,7 +155,7 @@ I²C 总线只由当前装配方案的 MCU 驱动。方案 A 与方案 B 使用�
 
 - `I2C_SDA`、`I2C_SCL` 和相邻地回流；
 - `FUSB302_INT_N`；
-- `MAIN_REQ`、`AUX_REQ`；
+- `CHARGE_REQ`；
 - `WELD_PWM`、`DRIVER_EN_REQ`、`FAULT_CLEAR_N`；
 - `OC_FAULT_MON`、`ISENSE_AMP`、`CONTACT_SENSE` 和其他已确认模拟测量；
 - `CELL1_OV_N`、`CELL2_OV_N`；

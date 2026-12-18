@@ -51,7 +51,7 @@ ESP32-C3 不直接连接功率 MOSFET 栅极，不直接产生最终焊接波形
 TIM1_CH1N/CH2N (PB8/PB10) ─────────→ GATE_A/GATE_B (Q1/Q2、Q3/Q4)
 INA240 OUT ──┬─────────────────────→ PA8 / ADC_IN7
              └── 47k/10k ──────────→ ISP1 (pin 32) → OPA3 → CMP2_P → CMP2（内部 DAC）→ TIM1 内部刹车
-TIM1_BKIN 引脚 (PA13) ── 10 kΩ 上拉到 3V3（外部刹车输入，常态无效）
+PA13 / CHARGE_REQ ─────────────────→ 74LVC08 第二门 2B（高有效，10 kΩ 下拉）
 USBPD0 CC1R/CC2R (PA0/PA1) ─────────→ USB-C CC1/CC2
 PA10 / USER_BUTTON1_N ─────────────→ 本机按键 1
 PC5 / USER_BUTTON2_N ──────────────→ 本机按键 2（VHV 供电）
@@ -66,7 +66,7 @@ PB2/PB3 (I2C1) ─────────────────────�
 
 | 引脚 | 网络 | 来源 | 约束 |
 | --- | --- | --- | --- |
-| `VDD33` pin 21 | `3V3` | `TPS62933` 3.3 V 输出 | 3.3 V 控制/模拟轨；必须直接连接系统 `3V3` 网络。方案 C（无 ESP32、I2C OLED 直连）复用本引脚与片上刹车，但 3V3 由 `TPS79933DDCR` LDO 提供 |
+| `VDD33` pin 21 | `3V3` | `TPS62933DRLR` 3.3 V 输出（由 VBUS 供电） | 3.3 V 控制/模拟轨；必须直接连接系统 `3V3` 网络。方案 C（无 ESP32、I2C OLED 直连）复用本引脚与片上刹车，但 3V3 由 `TPS79933DDCR` LDO 提供 |
 | `VDD8` pin 19 | `VDD8` | CH32 内部高压 LDO，从 `VHV` 生成 | 4.0–10.5 V；`VDD8_SEL` 选择 5–10 V；外接 10 µF 去耦 |
 | `VHV` pin 22 | `VBUS` | USB-C VBUS，经输入保护/OVP | 4.0–29 V；保持 `VDD33 ≤ VDD8 ≤ VHV` |
 | `VSO` pin 10、`VS1/VS2/VS3` pin 14 | `GND_PWR` | 低边驱动参考 | 高侧不使用，`VS` 不悬空 |
@@ -80,7 +80,7 @@ USB-C VBUS ──► VHV pin 22 ──► 内部高压 LDO ──► VDD8 pin 19
                      │                    └── 10 µF 到 GND
                      └── 10 µF 到 GND
 
-系统 3V3（TPS62933，来自 SYS）──► VDD33 pin 21 ──► 内核 LDO、IO、ADC 参考
+USB-C VBUS ──► TPS62933DRLR ──► 系统 3V3 ──► VDD33 pin 21 ──► 内核 LDO、IO、ADC 参考
                                         │
                                         └── 100 nF + 1 µF 到 GND
 
@@ -89,7 +89,7 @@ VSO / VS1..VS3 ──► GND_PWR（高侧不用）
 
 数据手册内部为三级 LDO：`VHV → VDD8 → VDD33 → 内核`；外部给 `VDD33` 供 3.3 V 是该手册允许的可选方式，但必须满足 `VDD33 ≤ VDD8 ≤ VHV`。`VDD8_SEL=01`（8.0 V，7.8–8.2 V）要求 `VHV ≥ 8.8 V`；`VDD8_SEL=00`（5.0 V）要求 `VHV ≥ 5.8 V`。本方案焊 MOSFET 选 8 V 档，因为 `VGS = VDD8`，否则 `RDS(on)` 和均流风险变大。
 
-设计要点：`VDD33` 接系统 `3V3`；`VDD8` 由内部 LDO 产生，不得与 `3V3` 或外部 10 V 轨短接；`VHV` 直接取 VBUS。这带来一条硬约束：`VDD8` 和栅极驱动只能由 VBUS 供电，USB 拔出或 VBUS 未协商到 9 V 以上时 `VDD8` 达不到 8 V，**焊接必须在软件联锁中禁止**，只能充电或显示，不能靠余电点火。若产品要求拔线后从电容组余电焊接，`VHV` 必须改接电容组且增加 ≥ 4 V 升压，这不属于当前设计。
+设计要点：`VDD33` 接系统 `3V3`；`VDD8` 由内部 LDO 产生，不得与 `3V3` 或外部 10 V 轨短接；`VHV` 和 `TPS62933DRLR` 都直接取 VBUS。因此 USB 拔出时 `3V3` 与 `VHV` 同时掉电，不会出现控制轨带电而高压域失电的状态；VBUS 未协商到 9 V 以上时 `VDD8` 达不到 8 V，**焊接必须在软件联锁中禁止**，只能充电或显示，不能靠余电点火。若产品要求拔线后从电容组余电焊接，`VHV` 必须改接电容组且增加 ≥ 4 V 升压，这不属于当前设计。
 
 热预算：高压 LDO 的功耗为 $(VHV - VDD8) \times I_{VDD8}$，其中 $I_{VDD8}$ 主要是预驱开关电荷，单次脉冲 460 nC×2 路；在 12 V VBUS、8 V VDD8 下，即使按 1 kHz 连续满幅开关，平均电流也只 mA 级，温升可忽略。若长时间高压待机导致芯片发热，先降低 `VDD8_SEL` 而不是外部串阻。CH32M030 的 ADC 参考就是 `VDD33`，满量程随 3.3 V 轨波动，去耦必须就近放置。
 
@@ -124,7 +124,7 @@ CH32M030 直接完成 USB-C/PD 通信与充电许可，替代方案 B 中 `FUSB3
 - Request、Accept、Reject、Wait 和 PS_RDY；
 - Message ID、GoodCRC、超时、Soft Reset、Hard Reset 和重试；
 - VBUS 实测确认；
-- 与 BQ25792、`POWER_OK`、单体过压和充电请求的联锁。
+- 与 BQ25792、单体过压和充电请求的联锁。
 
 CC1/CC2、D+/D− 和 VBUS 都必须做连接器侧 ESD/浪涌保护，不能只依赖 CH32 内部 ESD。CC 线选用低电容 USB-C ESD 阵列，额定工作电压高于 CC 最大电压，ESD 回流就近到连接器地。方案 B 的 PD 流程单独记录在 [方案 B USB PD 设计](pd.md)。
 
@@ -273,7 +273,7 @@ NTC 计算：$V=R_{NTC}/(10\text{ k}+R_{NTC})\times3.3$，25 °C（10 kΩ）得 
 | `PB8` pin 9 | `TIM1_CH1N` / `LO0`，`GATE_A`，驱动 Q1/Q2 | 每管独立 2.2 Ω 栅极电阻与 10 kΩ 下拉；组内回路必须对称 |
 | `PB10` pin 13 | `TIM1_CH2N` / `LO1`，`GATE_B`，驱动 Q3/Q4 | 同上 |
 | `ISP1` pin 32 | `ISENSE_CMP`，经 47 kΩ/10 kΩ 从 INA240 输出，进 OPA3 后接 `CMP2_P` | 分压比 0.1754；OPA3 ×4、VF=0.55 V；与 `PA8` 同源 |
-| `PA13` pin 2 | `TIM1_BKIN` 外部引脚，AFIO `TIM1_RM=001` | 低有效；10 kΩ 上拉到 3V3 保持无效；可作外部强制刹车测试点 |
+| `PA13` pin 2 | `CHARGE_REQ` | GPIO 推挽输出，高有效充电请求；不映射为 `TIM1_BKIN` |
 
 拓扑：
 
@@ -290,14 +290,13 @@ INA240 OUT ── 47 kΩ ──┬── 10 kΩ ── AGND
                       ├── 100 pF ── AGND
                       └──► ISP1 pin 32 → OPA3（NSEL=VSS，×4，VF=0.55 V）→ CMP2_P
 CMP2（N 端：内部 4-bit DAC）── CMP2_BK_EN ──► TIM1 刹车输入
-PA13 / TIM1_BKIN 外部引脚 ── 10 kΩ 上拉到 3V3（常态高，外部可强制拉低）
 ```
 
 驱动计算：单管 $Q_g\approx230\text{ nC}$，每组两只并联约 460 nC；按 MV 输出典型源电流 50 mA、灌电流 110 mA，开通 $460\text{ n}/50\text{ m}\approx9.2\ \mu\text{s}$，关断 $\approx4.2\ \mu\text{s}$。2.2 Ω 栅极电阻在 50 mA 下只降 0.11 V，不决定开关速度，作用是阻尼振铃和抑制组内不均流；真正的速度由 CH32 预驱电流能力决定。
 
-设计：`TIM1` 用 `CH1N/CH2N` 在 `PB8/PB10` 产生两路低边栅极控制波形，`CC1NE/CC2NE=1`，单次预焊、间隔和主焊事件由硬件定时器产生，不使用任务延时。`TIM1_BDTR` 配置 `BKE=1`、`BKP=0`、`AOE=0`、`OIS1N=OIS2N=0`；刹车时 `MOE` 异步清零，`GATE_A/GATE_B` 强制为低，且不会在下一个更新事件自动重开。`AFIO_PCFR1.TIM1_RM=001` 把 BKIN 引脚映射到 `PA13`，`PA13` 用 10 kΩ 上拉到 `3V3`，保证外部 BKIN 引脚常态不触发。
+设计：`TIM1` 用 `CH1N/CH2N` 在 `PB8/PB10` 产生两路低边栅极控制波形，`CC1NE/CC2NE=1`，单次预焊、间隔和主焊事件由硬件定时器产生，不使用任务延时。`TIM1_BDTR` 配置 `BKE=1`、`BKP=1`（高有效）、`AOE=0`、`OIS1N=OIS2N=0`；刹车时 `MOE` 异步清零，`GATE_A/GATE_B` 强制为低，且不会在下一个更新事件自动重开。`AFIO_PCFR1.TIM1_RM=000` 把外部 BKIN 映射到未键合 `PA15`，并配置 `PA15` 内部下拉，避免浮空误触发；`PA13` 用作 `CHARGE_REQ`，不得映射到 TIM1 BKIN。刹车只由 `CMP2_BK_EN` 片内通路触发。
 
-过流刹车只使用 CH32M030 片上资源：`ISP_CTLR` 配置 `ISP1_EN=1`、`ISP1_NSEL=1`（负端 VSS）、`ISP1_GAIN=00`（×4）、`ISP1_VFBIAS=0`（0.55 V）、`ISP1_SEL_IO=0`（不占用 `ADC_IN9`，`PA14` 仍作 NTC 输入）；`QII_CFGR` 配置 `QII2_AE=1`、`QII2_CHPSEL=10`（P 端 ISP1 输出）、`QII2_CHNSEL=10`（N 端内部 4-bit DAC）、`QII2_DACEN=1`；`CMP_CTLR.CMP2_BK_EN=1` 把 `CMP2` 输出在片内接到 TIM1 刹车输入。不装配外部 comparator、故障锁存器或 driver permit 器件，也不经过 `PA13` 引脚。`CMP3` 不使用。
+过流刹车只使用 CH32M030 片上资源：`ISP_CTLR` 配置 `ISP1_EN=1`、`ISP1_NSEL=1`（负端 VSS）、`ISP1_GAIN=00`（×4）、`ISP1_VFBIAS=0`（0.55 V）、`ISP1_SEL_IO=0`（不占用 `ADC_IN9`，`PA14` 仍作 NTC 输入）；`QII_CFGR` 配置 `QII2_AE=1`、`QII2_CHPSEL=10`（P 端 ISP1 输出）、`QII2_CHNSEL=10`（N 端内部 4-bit DAC）、`QII2_DACEN=1`；`CMP_CTLR.CMP2_BK_EN=1` 把 `CMP2` 输出在片内接到 TIM1 刹车输入。不装配外部 comparator、故障锁存器或 driver permit 器件，也不经过 `PA13`；`PA13` 已分配为 `CHARGE_REQ`。`CMP3` 不使用。
 
 阈值：ISP1 把 INA240 输出经 47 kΩ/10 kΩ 衰减后再放大 4 倍：$V_{ISP}=0.55+4\times\frac{10}{57}\times1.125\text{ mV/A}\times I=0.55+0.7895\text{ mV/A}\times I$。2500 A 时 $V_{ISP}=2.524\text{ V}$；内部 DAC 以 `VDD33` 为参考，16 档，0.1 V 起、0.2 V/档（约 253 A/档），`QII2_DAC=1011`（2.3 V）约 2217 A、`1100`（2.5 V）约 2470 A、`1101`（2.7 V）约 2723 A。数据手册给出 DAC 积分非线性 30 mV、`CMP2` 输入失调典型 2 mV / 最大 6 mV、传播延迟典型 30 ns，`QII2_HYPSEL` 可选 0–200 mV 迟滞；OPA3 输入失调 −8/+12 mV 按 ×4 折算到输出为 −32/+48 mV，折合电流约 −41/+61 A。OPA3 高饱和输出最低为 `VDD33−0.3 V`（3.1 V 供电时 2.8 V），2.7 V 档已接近饱和边界，优先选用 2.5 V 档；选档和首板阈值必须按实测校准。
 
@@ -341,7 +340,7 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | QFN32 脚 | 引脚 | 网络 | 外设/用途 | 复位与安全策略 |
 | ---: | --- | --- | --- | --- |
 | 1 | PA10 | `USER_BUTTON1_N` | GPIO 输入 | 10 kΩ 上拉到 3V3、1 kΩ 串联、100 nF；按下为低；不使用 ISP2 |
-| 2 | PA13 | `TIM1_BKIN_EXT` | `TIM1_BKIN` 外部引脚，AFIO `TIM1_RM=001` | 低有效；10 kΩ 上拉到 3V3 保持无效；可作外部强制刹车测试点；片上过流刹车走 `CMP2` 内部通路 |
+| 2 | PA13 | `CHARGE_REQ` | GPIO 推挽输出，高有效充电请求；直接接 74LVC08 第二门 2B | 10 kΩ 下拉到 GND，复位/高阻默认不请求；不映射为 TIM1_BKIN；外部过流刹车走片内 CMP2 通路 |
 | 3 | PA14 | `NTC_SENSE` | `ADC_IN9` | 10 kΩ / 10 kΩ NTC 分压；保持 `ISP1_SEL_IO=0`、`QDET1_EN=0` |
 | 4 | PB2 | `I2C_SDA` | I²C1 SDA | 开漏，外部上拉至 3V3 |
 | 5 | PB3 | `I2C_SCL` | I²C1 SCL | 开漏，外部上拉至 3V3 |
@@ -373,6 +372,17 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | 31 | PA8 | `ISENSE_AMP` | `ADC_IN7` / `ISN1`，外部 INA240 输出 | 单端 ADC 采样；`ISP1_NSEL=VSS`，PA8 不接 OPA3 负端 |
 | 32 | ISP1 | `ISENSE_CMP` | ISP1 正输入，接 INA240 经 47 kΩ/10 kΩ 衰减 | 与 `PA8` 同源；OPA3 ×4、VF=0.55 V → `CMP2_P` |
 | EP | GND | `GND` | 裸露焊盘 | 接地并按功率/模拟回流规则布局 |
+
+### 3.11 充电请求与许可接口
+
+| 项 | 设计 |
+| --- | --- |
+| MCU 输出 | `PA13`（QFN32 pin 2）推挽输出 `CHARGE_REQ`，高有效；10 kΩ 下拉，复位/高阻默认不请求 |
+| 去向 | 经静态装配选择接到共用 `CHARGE_REQ` 网络，送 74LVC08APW pin 5（2B） |
+| 静态选择 | 方案 A/C 由 CH32 `PA13` 驱动；方案 B 由 ESP32-S3 `GPIO14` 驱动；未选方案通过 DNI/0 Ω 隔离，禁止同时驱动 |
+| 逻辑 | `CELLS_OK = CELL1_OV_N AND CELL2_OV_N`；`CHARGE_OK = CELLS_OK AND CHARGE_REQ`；`CHARGE_OK` 分别缓冲驱动 TPS2553 EN（高有效）和 BQ25792 CE 接口级（低有效，需反相） |
+| 复位/掉电 | PA13 外部 10 kΩ 下拉，CH32 复位或掉电时 `CHARGE_REQ=0`；74LVC08 无供电时后级 CE/EN 默认关闭 |
+| 固件 | 禁止用 I²C 单独绕过硬件许可开启充电；`CHARGE_REQ` 只能在 VBUS、BQ25792 配置、单体与温度检查通过后置高 |
 
 ## 4. 用户交互板接口（ESP32-C3）
 
@@ -434,7 +444,7 @@ ESP32-C3 使用 QFN32 原始芯片 pad 编号。改用模组时，GPIO 分配不
 | SPI Boot | 1 | 任意 | 1 |
 | Joint Download Boot | 1 | 1 | 0 |
 
-GPIO2 由 `LCD_DC` 上拉保持高；GPIO8 由蜂鸣器低有效电路上拉保持高；GPIO9 由 `LCD_RST_N` 上拉保持高。下载时在 `CHIP_EN` 复位/重新上电期间按住 BOOT 按键拉低 GPIO9，释放后回到 SPI Boot；ESP32-C3 固件下载走 UART0/GPIO20-21 或板内测试点，CH32M030 固件通过 USB IAP/USBFS 下载。
+GPIO2 由 `LCD_DC` 上拉保持高；GPIO8 由蜂鸣器低有效电路上拉保持高；GPIO9 由 `LCD_RST_N` 上拉保持高。下载时在 `CHIP_EN` 复位/重新上电期间按住 BOOT 按键拉低 GPIO9，释放后回到 SPI Boot；ESP32-C3 固件下载走 UART0/GPIO20-21；CH32M030 固件通过 USB IAP/USBFS 下载。
 
 ### 4.6 ESP32-C3 物理引脚表
 
@@ -451,8 +461,8 @@ GPIO2 由 `LCD_DC` 上拉保持高；GPIO8 由蜂鸣器低有效电路上拉保�
 | GPIO8 | 14 | `BUZZER_EN_N` | LEDC/PWM 或静态使能 | 10 kΩ 上拉，低有效；复位和下载时关闭 |
 | GPIO9 | 15 | `LCD_RST_N` | 屏幕复位，兼 BOOT | 10 kΩ 上拉；BOOT 按键拉低 |
 | GPIO10 | 16 | `LCD_CS_N` | SPI2 CS0 | 10 kΩ 上拉，复位不选屏 |
-| GPIO18 | 25 | `NC` | 不连接 USB-C | ESP32-C3 不承担通用 USB；保留测试点 |
-| GPIO19 | 26 | `NC` | 不连接 USB-C | ESP32-C3 不承担通用 USB；保留测试点 |
+| GPIO18 | 25 | `NC` | 不连接 USB-C | ESP32-C3 不承担通用 USB；NC，不接外部电路 |
+| GPIO19 | 26 | `NC` | 不连接 USB-C | ESP32-C3 不承担通用 USB；NC，不接外部电路 |
 | GPIO20 | 27 | `UART_CH32_RX` | UART1 RX（GPIO matrix） | 替代 UART0 下载串口；串联电阻/ESD |
 | GPIO21 | 28 | `UART_CH32_TX` | UART1 TX（GPIO matrix） | 替代 UART0 下载串口；串联电阻/ESD |
 
@@ -611,4 +621,4 @@ K8U7 的官方资源是 2 个半桥预驱和 6 个 MV 预驱 IO，不是四路�
 
 ### 11.5 当前空闲引脚
 
-当前没有剩余可作 GPIO/ADC 输入的引脚：`PA10` 已给 `USER_BUTTON1_N`，`PC5` 已给 `USER_BUTTON2_N`，`PA13` 固定为 `TIM1_BKIN`，`ISP1` 固定为过流比较输入，`PA14/PA4/PA7/PA8` 为采样输入。`PB9/PB11/PB13/PB15` 为 MVO 推挽输出，不支持输入。
+当前没有剩余可作 GPIO/ADC 输入的引脚：`PA10` 已给 `USER_BUTTON1_N`，`PC5` 已给 `USER_BUTTON2_N`，`PA13` 已给 `CHARGE_REQ`，`ISP1` 固定为过流比较输入，`PA14/PA4/PA7/PA8` 为采样输入。`PB9/PB11/PB13/PB15` 为 MVO 推挽输出，不支持输入。

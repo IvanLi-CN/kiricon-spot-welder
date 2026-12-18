@@ -1,6 +1,6 @@
-# 供电架构
+| 5 | 确认 VBUS、`CELLS_OK`、充电器状态和单体报警均正常 |# 供电架构
 
-本文保留输入、储能、充电、控制电源和焊接瞬态的详细预算；方案 B 的 ESP32-S3、PD PHY、3V3 buck、10 V gate boost 和外部 driver 接口以 [mcu-b.md](mcu-b.md) 及对应选型文档为准。方案 A 的控制器和用户交互板供电边界见 [mcu-a.md](mcu-a.md) 第 3.1 节；方案 C（无 ESP32、I²C OLED 直连 CH32）使用 `TPS79933DDCR` 3V3 LDO，见 [ldo.md](../selection/ldo.md)。
+本文保留输入、储能、充电、控制电源和焊接瞬态的详细预算；方案 B 的 ESP32-S3、PD PHY、3V3 buck、10 V gate boost 和外部 driver 接口以 [mcu-b.md](mcu-b.md) 及对应选型文档为准。3V3 控制电源由 `TPS62933DRLR` 从 VBUS 取电，方案 A 的控制器和用户交互板供电边界见 [mcu-a.md](mcu-a.md) 第 3.1 节；方案 C（无 ESP32、I²C OLED 直连 CH32）使用 `TPS79933DDCR` 3V3 LDO，见 [ldo.md](../selection/ldo.md)。
 
 ## 1. 输入规格
 
@@ -15,7 +15,7 @@
 FUSB302B10MPX 只提供 Type-C/PD PHY；PD policy engine 运行在 ESP32-S3。协商、VBUS 确认和充电许可完成前，BQ25792 的充电请求与 TPS2553 辅助通路均保持关闭。
 
 
-本电源树、3V3 负载预算和 ESP32-S3 峰值假设适用于方案 B；方案 A 的 CH32M030、ESP32-C3、屏幕和蜂鸣器使用同一 `TPS62933` 3V3 控制轨，负载预算需在方案 A 验收中实测；方案 C 的 CH32M030 与 I²C OLED 使用 `TPS79933DDCR` 3V3 LDO。CH32M030 的 `VDD33` 均直接连接 `3V3` 网络，供电边界见 [mcu-a.md](mcu-a.md) 第 3.1 节。
+本电源树、3V3 负载预算和 ESP32-S3 峰值假设适用于方案 B；方案 A 的 CH32M030、ESP32-C3、屏幕和蜂鸣器也使用同一架构的 `TPS62933DRLR` 3V3 控制轨，由 VBUS 取电，负载预算需在方案 A 验收中实测；方案 C 的 CH32M030 与 I²C OLED 使用 `TPS79933DDCR` 3V3 LDO。CH32M030 的 `VDD33` 均直接连接 `3V3` 网络，供电边界见 [mcu-a.md](mcu-a.md) 第 3.1 节。
 
 ## 2. 电源树
 
@@ -25,8 +25,8 @@ flowchart TB
   USB --> VBUS["VBUS 5/9/12V"]
   PHY --> MCU["ESP32-S3FH4R2\nPD policy"]
   VBUS --> CHG["BQ25792\n升降压充电"]
-  CHG --> SYS["SYS 3.75-6.04V"]
-  SYS --> CTRL["TPS62933\n3V3_CTRL / 3A"]
+  CHG --> SYS["SYS 2.5-6.04V"]
+  VBUS --> CTRL["TPS62933DRLR\n3V3_CTRL / 3A"]
   SYS --> GATE["TPS61089RNR\n10V GATE_VCC"]
   CTRL --> MCU3["ESP32 + FUSB302B\n显示与模拟前端"]
   GATE --> DRV["UCC27624DGN ×2"]
@@ -39,15 +39,15 @@ flowchart TB
 | 轨 | 电压 | 来源 | 负载 | 说明 |
 | --- | --- | --- | --- | --- |
 | `VBUS` | 5/9/12 V，按 PD 协商 | USB-C 输入 | BQ25792、PD/控制上游 | 焊接电流不经此轨 |
-| `SYS` | 3.75–6.04 V | BQ25792 | TPS62933、TPS61089、TPS2553 | VSYSMIN 需先配置；TPS62933 在 SYS < 3.8 V 时按 UVLO 掉电处理 |
-| `3V3_CTRL` | 3.3 V / 3 A | `TPS62933`（`TPS62933P` 提供 PG） | 方案 A/B：ESP32、显示、FUSB302B、INA240、TLV3501、逻辑 | 由 SYS 降压；方案 C 改用 `TPS79933DDCR` 3.3 V / 200 mA LDO |
+| `SYS` | 2.5–6.04 V | BQ25792 | TPS61089、TPS2553 | `VSYSMIN=2500 mV`（不低于预充阈值的合法最小值）；SYS 最低 2.5 V，高于 2.5 V 后跟随 VBAT |
+| `3V3_CTRL` | 3.3 V / 3 A | `TPS62933DRLR`（VBUS 输入） | 方案 A/B：ESP32、显示、FUSB302B、INA240、TLV3501、逻辑 | 由 VBUS 降压；方案 C 改用 `TPS79933DDCR` 3.3 V / 200 mA LDO |
 | `GATE_VCC` | 10 V 目标 | `TPS61089RNR` boost | UCC27624DGN ×2 | 与 3V3 分开供电和回流 |
 | `BAT` | 5.9 V 工作点 | BQ25792 + TPS2553 | 4 只放电 MOSFET、均衡与过压保护 | 主储能回路 |
 | `PACK_P/PACK_N` | 约 5.9 V | 2S 超级电容组 | 焊笔、MOSFET、续流二极管 | 不给控制电源供电 |
 
 ## 3. SYS 与储能电容组
 
-BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给控制 buck 和 gate boost，电容组经主充电路径与 TPS2553 辅助路径达到 5.9 V 工作点。`VSYSMIN`、`VREG`、`VBAT_LOWV` 和充电定时器必须由 ESP32 在允许充电前写入并回读确认，不能依赖 BQ25792 的 2S 锂电默认值。
+BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给控制 buck 和 gate boost，电容组经主充电路径与 TPS2553 辅助路径达到 5.9 V 工作点。`VREG`、`VBAT_LOWV`、`VSYSMIN` 和充电定时器必须由 MCU 在允许充电前写入并回读确认；`VSYSMIN=2500 mV`，规则是不低于预充阈值并取最小合法值。
 
 电容组按 2S、约 825 F、5.9 V 工作点计算，焊接主回路预算仍为：
 
@@ -65,27 +65,27 @@ BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给控
 
 1200 A、6 ms 的 MOSFET 导通损耗按四并 0.1125 mΩ 约为 162 W，单脉冲能量约 0.97 J；短路校准工况 2210 A、6 ms 的 MOSFET 总损耗约 3.3 J。此处热和能量预算不依赖 MCU 型号，仍需按首板实测的 Rds、均流、ESR 和焊笔阻值复核。
 
-## 4. 3V3_CTRL：TPS62933
+## 4. 3V3_CTRL：TPS62933DRLR
 
-`TPS62933` 是 TI 3.8–30 V 输入、3 A 连续输出的同步降压转换器，SOT583（DRL）封装，输出 0.8–22 V 可调；1.2 MHz 档使用 2.2 µH 电感。方案 A/B 使用同一 `TPS62933` 3.3 V 输出；需要硬件 `POWER_OK` 时使用引脚兼容的 `TPS62933P`（第 7 脚为 PG）。方案 A 与方案 B 的 3V3 负载预算不同，方案 A 需在首板实测确认。
+`TPS62933DRLR` 是 TI 3.8–30 V 输入、3 A 连续输出的同步降压转换器，SOT583（DRL）封装，输出可调；1.2 MHz 档使用 2.2 µH 电感。3V3 控制电源由 VBUS（5/9/12 V）直接供电；选定 `TPS62933DRLR`（无 PG），第 7 脚按 TPS62933DRLR 数据手册的 SS 引脚要求连接。方案 A 与方案 B 的 3V3 负载预算不同，方案 A 需在首板实测确认。
 
 ### 4.1 连接和初始外围
 
 | 引脚/元件 | 当前连接或初值 | 约束 |
 | --- | --- | --- |
-| VIN | `SYS` | 3.8–6.04 V 正常运行；输入至少 10 µF + 100 nF |
+| VIN | `VBUS` | 5/9/12 V；输入至少 10 µF + 100 nF |
 | SW | `3V3_SW` | 连接 2.2 µH 电感（1.2 MHz 档），短而紧凑 |
 | FB | `3V3_FB` | 外部分压 `Rtop=31.6 kΩ`、`Rbottom=10 kΩ`，名义 3.328 V |
 | RT | `GND` | 1.2 MHz 开关频率；悬空为 500 kHz |
-| EN | `POWER_ENABLE` | 高有效，10 kΩ 下拉，复位时关闭 |
-| PG（仅 TPS62933P） | `POWER_OK` | 开漏，4.7 kΩ 上拉至 3V3；送许可逻辑 |
+| EN | 悬空 | TPS62933DRLR EN 内部上拉，悬空即使能；不使用 `POWER_ENABLE` |
+| 型号 | `TPS62933DRLR`（无 PG） | 第 7 脚按 TPS62933DRLR 数据手册的 SS 要求处理 |
 | BOOT | `3V3_BST` | 100 nF 到 SW |
 | L1 | 2.2 µH 起始值 | 饱和电流 ≥4 A，DCR 尽量低 |
 | CIN | 10 µF + 100 nF | 贴 VIN/GND |
 | COUT | 22 µF + 100 nF | 贴 OUT/GND，按 DC bias 核对有效电容 |
 | 封装 | SOT583 (DRL) | 无 PowerPAD；按 TI layout 保持 SW 短、远离 ADC/FUSB/RF 回流 |
 
-`POWER_OK` 只表示控制电源有效，不能取代单体报警或充电器状态；`MAIN_REQ`/`AUX_REQ` 不能绕过 `POWER_OK`、`CELLS_OK` 和 PD 许可。
+充电许可逻辑只由单体过压报警和充电请求决定；单一 `CHARGE_REQ` 不能绕过 `CELLS_OK` 和 PD 许可。3V3 掉电时 74LVC08 无供电，后级 CE/EN 必须保持默认关闭，并在首板上电/掉电测试中验收。
 
 ### 4.2 3V3 负载预算
 
@@ -98,7 +98,7 @@ BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给控
 | 逻辑 LED、蜂鸣器控制和裕量 | 100 mA |
 | **总设计预算** | **740 mA** |
 
-740 mA 是方案 B 的热、瞬态和布局预算，不是软件可以长期超出的额定值。ESP32 峰值由近端 bulk 电容和低阻 3V3 走线承担，TPS62933 负责平均功率与恢复。屏逻辑、FUSB302B、INA240、TLV3501 和逻辑门必须分别就地放置 100 nF；ESP32 另放低 ESR bulk 电容。方案 A 的 `CH32M030K8U7 + ESP32-C3` 负载按 3.3 V 轨共用 `TPS62933`，首板需实测总电流和纹波。
+740 mA 是方案 B 的热、瞬态和布局预算，不是软件可以长期超出的额定值。ESP32 峰值由近端 bulk 电容和低阻 3V3 走线承担，TPS62933DRLR 负责平均功率与恢复。屏逻辑、FUSB302B、INA240、TLV3501 和逻辑门必须分别就地放置 100 nF；ESP32 另放低 ESR bulk 电容。方案 A 的 `CH32M030K8U7 + ESP32-C3` 负载按 3.3 V 轨共用 `TPS62933DRLR`，首板需实测总电流和纹波。
 
 ### 4.3 控制地与模拟地
 
@@ -106,11 +106,11 @@ Wi-Fi 射频回流、ADC 模拟地、FUSB CC/I²C 和 gate driver 回流不能�
 
 ## 5. GATE_VCC：TPS61089
 
-`TPS61089RNR` 从 `SYS/BAT = 3.75–6.04 V` boost 至 10 V，独立供给两颗 UCC27624。它是 2.7–12 V 输入、4.5–12.6 V 输出的同步 boost，峰值开关电流由 `RILIM` 设定。
+`TPS61089RNR` 从 `SYS/BAT = 2.5–6.04 V` boost 至 10 V，独立供给两颗 UCC27624。它是 2.7–12 V 输入、4.5–12.6 V 输出的同步 boost，峰值开关电流由 `RILIM` 设定。
 
 | 项 | 当前值/要求 |
 | --- | --- |
-| VIN | SYS/BAT 3.75–6.04 V |
+| VIN | SYS/BAT 2.5–6.04 V；低于 2.7 V 时 TPS61089 不启动，禁止焊接 |
 | VOUT | 10.0 V `GATE_VCC` |
 | 负载 | 2× UCC27624DGN、四只 HYG006 gate 动态充放电 |
 | 电感 | 2.2 µH 起始值，按饱和电流与 DCR 复核 |
@@ -119,7 +119,7 @@ Wi-Fi 射频回流、ADC 模拟地、FUSB CC/I²C 和 gate driver 回流不能�
 | `RILIM` | 按 gate charge、重复率和启动浪涌计算，初始不超过 5 A limit |
 | `RFSW` | 按目标开关频率计算，不悬空 |
 | `COMP` | 按最终输出电容、负载阶跃和布局设计，不能沿用默认值 |
-| EN | `POWER_ENABLE` 或硬件电源许可，10 kΩ 下拉，复位关闭 |
+| EN | 接 `VIN`（高有效，接 VIN 始终使能；不使用 `POWER_ENABLE`） |
 | 输出钳位 | 10–12 V 低电感 TVS/zener，按瞬态确认 |
 
 `GATE_VCC` 不连接 ESP32 3V3，不从焊接 MOSFET drain/source 直接取电。UCC27624 的 VDD 去耦和 PowerPAD 地回流按 [gate-drive.md](gate-drive.md) 执行。栅极供电短路、过流和热关断不得让 `DRIVER_EN_SAFE` 变为有效；UCC27624 UVLO 时输出保持低。
@@ -134,27 +134,26 @@ PD 流程必须满足：
 2. ESP32 policy engine 读取 Source Capabilities；
 3. ESP32 发送目标 PDO Request；
 4. 收到 Accept/PS_RDY 后回读 GPIO9 `VBUS_SENSE`；
-5. VBUS、BQ25792、`POWER_OK`、`CELLS_OK` 和硬件许可均正常后才允许充电；
-6. detach、Hard Reset、VBUS 异常、I²C 故障或 brownout 时撤销 GPIO14/15 充电请求。
+5. VBUS、BQ25792、`CELLS_OK` 和硬件许可均正常后才允许充电；
+6. detach、Hard Reset、VBUS 异常、I²C 故障或 brownout 时撤销 GPIO14 `CHARGE_REQ`。
 
 BQ25792 上电后的 2S 默认值可能高于本项目 6.0 V 工作点，因此启动顺序固定为：
 
 | 步骤 | 动作 |
 | ---: | --- |
 | 1 | 插入 USB-C，VBUS 建立并通过 FUSB302B attach/PD 流程 |
-| 2 | TPS62933 建立 3V3，ESP32 启动；`MAIN_REQ`、`AUX_REQ` 外部下拉保持低 |
-| 3 | ESP32 通过 I²C 写 `VSYSMIN=3.75 V`、`VREG=6.0 V`、`VBAT_LOWV` 和定时器策略 |
+| 2 | TPS62933DRLR 建立 3V3，ESP32 启动；`CHARGE_REQ` 外部下拉保持低 |
+| 3 | ESP32 通过 I²C 写 `VREG=6.0 V`、`VBAT_LOWV=15%`、`VSYSMIN=2500 mV` 和定时器策略 |
 | 4 | 回读关键寄存器，与写入值不一致则停在安全态，绝不执行下一步 |
-| 5 | 确认 VBUS、`POWER_OK`、`CELLS_OK`、充电器状态和单体报警均正常 |
-| 6 | 置位 GPIO14 `MAIN_REQ`，硬件许可控制主充 CE |
-| 7 | 按需要置位 GPIO15 `AUX_REQ`，启用 TPS2553 辅助通路 |
-| 8 | 电容组达到 5.9 V 且总压/温度/故障检查通过，才允许焊接 |
+| 5 | 确认 VBUS、`CELLS_OK`、充电器状态和单体报警均正常 |
+| 6 | 置位 GPIO14 `CHARGE_REQ`，经 74LVC08 形成 `CHARGE_OK`，同时驱动 BQ25792 CE 接口级和 TPS2553 EN |
+| 7 | 电容组达到 5.9 V 且总压/温度/故障检查通过，才允许焊接 |
 
-拔掉 USB 时 VBUS、FUSB302B 和控制电源失效，GPIO14/15 由外部下拉撤销请求；充电许可逻辑、TPS2553 和 BQ25792 CE 默认关闭。焊接储能电容仍可能带电，但它不应反向给控制板或 driver 供电。
+拔掉 USB 时 VBUS、FUSB302B 和控制电源失效，GPIO14 由外部下拉撤销请求；充电许可逻辑、TPS2553 和 BQ25792 CE 默认关闭。焊接储能电容仍可能带电，但它不应反向给控制板或 driver 供电。
 
 ## 7. 充电与均衡接口
 
-BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保持各自职责，细节见 [charging.md](charging.md) 和 [balancing-and-ovp.md](balancing-and-ovp.md)。`CELL1_OV_N`、`CELL2_OV_N`、`POWER_OK` 由外部逻辑形成 `CELLS_OK`/`PERMIT`，GPIO14/15 只发请求，不能绕过硬件停充。
+BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保持各自职责，细节见 [charging.md](charging.md) 和 [balancing-and-ovp.md](balancing-and-ovp.md)。`CELL1_OV_N`、`CELL2_OV_N` 由 74LVC08 第一门形成 `CELLS_OK`，与 GPIO14 的 `CHARGE_REQ` 在第二门相与形成 `CHARGE_OK`；第 3、4 门分别缓冲驱动 TPS2553 EN 和 BQ25792 CE 接口级。MCU 只发一个 `CHARGE_REQ` 请求，不能绕过硬件停充。
 
 均衡电流、单体报警输出和 CE 最终偏置仍须按器件数据手册逐节点核算。控制电源与单体本地参考之间的转换不能通过 MCU 软件代替。
 
@@ -166,7 +165,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 | --- | --- |
 | 电容组压降 | 每次焊接按电荷预算为毫伏级，需实测 |
 | gate driver 供电 | 来自 SYS/BAT boost；不与焊接 MOSFET drain 直接共阻抗 |
-| ESP32/FUSB 供电 | 来自 TPS62933；不经功率母排回流 |
+| ESP32/FUSB 供电 | 来自 TPS62933DRLR；不经功率母排回流 |
 | 充电器状态 | 点焊时是否暂停充电由实测决定，主充请求可由状态机撤销 |
 | VBUS | 不承担焊接脉冲电流；VBUS 入口走线远离功率回路 |
 | 过流主关断 | comparator→permit→UCC27624 EN，不依赖控制电源软件任务 |
@@ -177,7 +176,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 | --- | --- | --- |
 | PD 输入档位 | 5/9/12 V PDO attach、Request、Accept/PS_RDY | GPIO9 实测 VBUS 与 policy 一致 |
 | 3V3 峰值电流 | Wi-Fi 发射、刷屏、PD、ADC、背光同时运行 | 不触发 brownout，纹波在 ADC/RF 预算内 |
-| TPS62933 热 | SYS 最高电压、740 mA budget | 不进入热保护，输出稳定 |
+| TPS62933DRLR 热 | VBUS 最高 12 V、740 mA budget | 不进入热保护，输出稳定 |
 | 3V3 负载瞬态 | 0→ESP32/Wi-Fi 峰值、焊接干扰 | 电压恢复和纹波满足 ESP32/ADC 预算 |
 | GATE_VCC | 单发与连续 50 发测 10 V 轨 | 不跌出 UCC27624 UVLO，无危险过冲 |
 | TPS61089 补偿 | 负载阶跃和不同有效电容 | 无振荡，输出满足瞬态预算 |
@@ -189,11 +188,12 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 ## 10. 依据
 
 - [方案 B MCU 设计与引脚分配](mcu-b.md)
+- [方案 A MCU 与引脚分配](mcu-a.md)
 - [BQ25792 充电设计](charging.md)
 - [均衡与过压保护](balancing-and-ovp.md)
 - [3V3 regulator 选型](../selection/ldo.md)
 - [栅极驱动电源选型](../selection/gate-supply.md)
 - [外部栅极驱动器选型](../selection/gate-driver.md)
 - [ESP32-S3 Series Datasheet v2.2](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)
-- [TI TPS62933 Datasheet](https://www.ti.com/lit/ds/symlink/tps62933.pdf)
+- [TI TPS62933DRLR Datasheet](https://www.ti.com/lit/ds/symlink/tps62933.pdf)
 - [TI TPS61089 Datasheet](https://www.ti.com/lit/ds/symlink/tps61089.pdf)

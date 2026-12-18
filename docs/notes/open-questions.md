@@ -57,8 +57,7 @@
 | VBUS 确认 | GPIO9 分压输入 | 请求档位后核对实际 VBUS | 防止错误充电档 |
 | I²C/INT 恢复 | GPIO17/18 共用 BQ25792，FUSB `INT_N` 开漏上拉 | bus stuck、FIFO overflow、延迟中断注入 | 协议可恢复性 |
 | 单体报警转换 | BW6103 LED→PC817C-S ×2（C1/C2 各一颗），输出 GPIO11/12 | 分别触发 C1/C2，测极性和掉电状态 | 硬件停充与故障身份 |
-| CE 默认偏置 | `MAIN_ON` 仍需按 BQ25792 CE 规格核定 | 上电、掉电、报警、3V3 brownout | 默认禁止充电 |
-| POWER_OK | 逻辑语义已定义，监控器件待定 | 3V3 上电/掉电、74LVC 许可表 | 防止欠压充电 |
+| CE 默认偏置 | `BQ_CE_DRV` 经反相接口级后仍需按 BQ25792 CE 规格核定 | 上电、掉电、报警、3V3 brownout | 默认禁止充电 |
 | 均衡电流 | 16 Ω / 2 W ×1–4 每节 | 以分流器测量 | 单体平衡与热 |
 
 ## 5. 显示与人机界面
@@ -71,7 +70,7 @@
 | 背光 PWM | GPIO38，≥20 kHz | 测 PWM、MOS gate 与 LEDK | 亮度与噪声 |
 | 背光 Vf 分档 | 2.8/3.0/3.2 V 三档，实屏未知 | 3.3 V 串 5.6 Ω 直测，应落 17.7–88.7 mA | 亮度上限 |
 | 背光恒流环 | PI 1 kHz、采样 RC 约 339 Hz，补偿未定 | 阶跃给定看响应，确认无过冲与振荡 | 亮度稳定性 |
-| 3V3 轨实测电流 | 需测 ESP32/Wi-Fi、刷屏、背光、PD 并行 | 电流探针与负载阶跃 | 是否超 TPS62933 预算 |
+| 3V3 轨实测电流 | 需测 ESP32/Wi-Fi、刷屏、背光、PD 并行 | 电流探针与负载阶跃 | 是否超 TPS62933DRLR 预算 |
 | SPI 时钟上限 | 初值 12 MHz | 逐步提频至花屏 | 刷新率 |
 | FPC 间距 | 未测 | 卡尺 | 连接器选型 |
 | 蜂鸣器音量 | 选 ≥85 dB 有源型 | 车间环境实测 | 放电前是否听得清 |
@@ -88,7 +87,7 @@
 | 拆机件 Rds(on) 离散 | 未知 | 逐只测，10 V / 80 A 下压降 | 开关损耗与均流 |
 | 封装 6 ms 脉冲能力 | Idm 2484 A 未标注脉宽；600 A 为直流额定 | 用 2 只试打 6 ms，测壳温与通断 | 能否从 ×3 降到 ×2 |
 | MOSFET 真伪/Rds | `HYG006N04LS1TA` | 抽测，>0.8 mΩ @10 V 即异常 | 开关损耗与均流 |
-| TPS62933 热 | SYS 最高、约 740 mA budget 连续运行 | 热像/热电偶 | 控制电源余量 |
+| TPS62933DRLR 热 | VBUS 最高、约 740 mA budget 连续运行 | 热像/热电偶 | 控制电源余量 |
 | TPS61089 补偿与电感 | 2.2 µH 起始，COMP/RILIM/RFSW 待定 | 负载阶跃、热、过流限制 | 10 V 稳定性 |
 | GATE_VCC | 10 V 目标 | 单发/连续 50 发测轨和 UVLO | gate 波形与默认关闭 |
 | 控制轨焊接干扰 | 未测 | 单发/连续发同时测 3V3、GATE_VCC、VBUS | ADC/PD 不误判 |
@@ -108,7 +107,7 @@
 ## 8. 当前验证顺序
 
 1. 先完成原理图/ERC、冻结 GPIO 和所有外部安全默认态核对。
-2. 再验证 TPS62933、TPS61089、UCC27624 的上电、UVLO、负载瞬态和热。
+2. 再验证 TPS62933DRLR、TPS61089、UCC27624 的上电、UVLO、负载瞬态和热。
 3. 单独注入 TLV3501 过流阶跃，确认 permit/latch/EN/gate 主链路不依赖 ESP32。
 4. 验证 GPIO1 ADC1 DMA、ADC1 慢速通道、INA240 blanking 与校准。
 5. 验证 FUSB302B PD attach/Request/Accept/PS_RDY/detach/Hard Reset 和 BQ25792 许可。
@@ -122,7 +121,7 @@
 | --- | --- | --- | --- |
 | CH32 两路分组栅极输出 | `PB8/PB10` 作为 `LO0/LO1`（`TIM1_CH1N/CH2N`），各驱动两只并联 MOSFET | 实际 MOSFET、栅极电阻和内部 LDO 设定的 `VDD8` 下测 VGS、源/灌电流和开关波形 | 方案 A 直接替代 UCC27624 的可行性；分组后栅极电荷翻倍 |
 | CH32 复位安全态 | K8U7 无外部 NRST；POR/电源监控/SDI/重启 | 上电、掉电、brownout、SDI 下载、watchdog 和软件复位测两路 gate-low | 防止功率级误导通 |
-| CH32 片上过流刹车 | `ISP1` 经 47 kΩ/10 kΩ 衰减 + 100 pF、OPA3 ×4 + 0.55 V 偏置 → `CMP2_P`，N=内部 4-bit DAC（0.2 V/档），`CMP2_BK_EN` 片内接 `TIM1` 刹车；`BKE=1`、`BKP=0`、`AOE=0`、`OIS=0`；`PA13/TIM1_BKIN` 10 kΩ 上拉 | 注入过流，测 `ISP1/OPA3/CMP2→TIM1→GATE_A/B` 延迟、OPA3 失调与阈值校准、初始 50 µs blanking 及撤防窗口、关断饱和不误触发、无自动重开、软件重新使能 | 方案 A 放电过流主关断（纯片上） |
+| CH32 片上过流刹车 | `ISP1` 经 47 kΩ/10 kΩ 衰减 + 100 pF、OPA3 ×4 + 0.55 V 偏置 → `CMP2_P`，N=内部 4-bit DAC（0.2 V/档），`CMP2_BK_EN` 片内接 `TIM1` 刹车；`BKE=1`、`BKP=1`、`AOE=0`、`OIS=0`；`TIM1_RM=000` 映射外部 BKIN 到未键合 `PA15` 并配置内部下拉；`PA13` 为 `CHARGE_REQ` | 注入过流，测 `ISP1/OPA3/CMP2→TIM1→GATE_A/B` 延迟、OPA3 失调与阈值校准、初始 50 µs blanking 及撤防窗口、关断饱和不误触发、无自动重开、软件重新使能 | 方案 A 放电过流主关断（纯片上） |
 | CH32 ADC/定时器 | `PA8/ADC_IN7` 电流采样，`TIM2_CC1` 触发 | 焊窗口连续采样、DMA 丢点和能量积分 | 电流波形与计量 |
 | CH32 USB-PD | `USBPD0`，`PA0/PA1` CC，`PB4` VBUS | attach/detach、Source Capabilities、Request、Accept/PS_RDY、Hard Reset 和 VBUS 实测 | 方案 A 直接替代 FUSB302B 的可行性 |
 | 方案 A UART | ESP32-C3 GPIO20/21 ↔ CH32 `PB6/PB5`（`UART1_RM=010`，关闭硬件流控），115200 8N1，CRC-16、100 ms 心跳、300 ms 超时 | 复位、掉电、单方启动和焊接干扰下收发与安全态 | 双 MCU 控制平面 |
@@ -135,5 +134,5 @@
 
 | 项 | 当前设计 | 验证方法 | 影响 |
 | --- | --- | --- | --- |
-| 3V3 LDO | `TPS79933DDCR` 200 mA LDO，输入 SYS，输出 3.3 V；`EN` 接 `POWER_ENABLE` | 实测 CH32M030 + OLED + 上拉总电流，验证上电、掉电、纹波和 LDO 温升 | 方案 C 控制电源与 OLED 稳定性 |
+| 3V3 LDO | `TPS79933DDCR` 200 mA LDO，输出 3.3 V；`EN` 接 `IN`；输入轨待确认（VSYSMIN=2.5 V 时 SYS 可低于 3.4 V） | 实测 CH32M030 + OLED + 上拉总电流，验证上电、掉电、纹波和 LDO 温升 | 方案 C 控制电源与 OLED 稳定性 |
 | 3V3 负载预算 | CH32 + I²C OLED + 本地逻辑按 200 mA 预算核算 | 满载和 OLED 刷新时测电流与结温 | 200 mA LDO 余量 |

@@ -4,7 +4,7 @@
 
 ## 1. 职责划分
 
-表中 MCU 状态采集和 `MAIN_REQ`/`AUX_REQ` 的 GPIO 归属按方案 B 定义；方案 A 的 MCU 接口见 [mcu-a.md](mcu-a.md)。独立单体过压切断与均衡硬件对两种方案均适用。
+表中 MCU 状态采集按方案 B 定义；单一 `CHARGE_REQ` 在方案 B 使用 ESP32 GPIO14，在方案 A/C 使用 CH32 `PA13`（见 [mcu-a.md](mcu-a.md) §3.11），由静态装配选择。独立单体过压切断与均衡硬件对三套方案均适用。
 
 | 功能 | 承担者 | 依赖 MCU |
 | --- | --- | --- |
@@ -23,11 +23,11 @@
 | 门 | 输入 A | 输入 B | 输出 | 作用 |
 | --- | --- | --- | --- | --- |
 | 1A/1B → 1Y（1/2 → 3 脚） | `CELL1_OV_N` | `CELL2_OV_N` | `CELLS_OK` | 两节均无报警才为高 |
-| 2A/2B → 2Y（4/5 → 6 脚） | `CELLS_OK` | `POWER_OK` | `PERMIT` | 单体正常且逻辑电源有效才许可 |
-| 3A/3B → 3Y（9/10 → 8 脚） | `PERMIT` | `MAIN_REQ` | `MAIN_ON` | 门控主充请求 |
-| 4A/4B → 4Y（12/13 → 11 脚） | `PERMIT` | `AUX_REQ` | `AUX_ON` | 门控辅助充请求 |
+| 2A/2B → 2Y（4/5 → 6 脚） | `CELLS_OK` | `CHARGE_REQ` | `CHARGE_OK` | 单体正常且 MCU 请求充电才为高 |
+| 3A/3B → 3Y（9/10 → 8 脚） | `CHARGE_OK` | `3V3` | `TPS2553_EN` | 缓冲级，高有效驱动 TPS2553 EN |
+| 4A/4B → 4Y（12/13 → 11 脚） | `CHARGE_OK` | `3V3` | `BQ_CE_DRV` | 缓冲级，送 CE 接口级反相为低有效 |
 
-`MAIN_REQ` 使用 ESP32 GPIO14，`AUX_REQ` 使用 GPIO15；均为高有效请求，各自外接下拉，复位或高阻时默认不请求充电。`MAIN_ON` 控制主充 CE 许可级（允许时拉低 CE），`AUX_ON` 控制 TPS2553 EN。任一单体报警为低时，两个充电输出都被硬件拉为关闭态，不经过 MCU。
+`CHARGE_REQ` 在方案 B 使用 ESP32 GPIO14，在方案 A/C 使用 CH32 `PA13`；均为高有效请求，外接 10 kΩ 下拉，复位或高阻时默认不请求充电；方案 B 的 GPIO15 改为 NC。`CHARGE_OK` 为高时，经第 3 门缓冲输出 `TPS2553_EN` 驱动 TPS2553 EN（高有效），经第 4 门缓冲输出 `BQ_CE_DRV`，再经 CE 接口级反相/电平转换拉低 BQ25792 CE（低有效）。任一单体报警为低时，`CHARGE_OK=0`，主充与辅助充同时被硬件关闭，不经过 MCU。74LVC08APW 只提供 AND，不提供反相；`BQ_CE_DRV` 不能直接接 CE，CE 接口级必须按 BQ25792 CE 规格实现反相并核定默认偏置。
 
 `CELL1_OV_N`、`CELL2_OV_N` 同时独立送 ESP32 GPIO11/pin 16、GPIO12/pin 17，保留故障身份；这些 GPIO 只用于识别、记录和状态显示，不承担硬件停充。
 
@@ -96,7 +96,7 @@ B− ─────────────────────── PC817
 
 报警时，BW6103 `LED` 脚经 `RLEDx` 驱动本节 PC817 输入 LED，光电晶体管导通并将对应 `CELLx_OV_N` 拉低；无报警时光电晶体管截止，`RPUx` 将信号拉高。`IOUT` 不进入报警链路，只连接该节外部均衡 MOS 和电阻阵列。
 
-**RLED1/RLED2 锁定为 330 Ω，1%，0.125 W，C1/C2 各一只。** 用 BW6103 最低报警电压 `VDD=3.15 V` 和 PC817C-S `VF=1.4 V` 作保守估算：目标 `IF≥5 mA` 时 `R≤(3.15−1.4)/5 mA=350 Ω`，取标准值 330 Ω 得 `IF≈5.3 mA`；若 `VF≈1.2 V`，则约 `5.9 mA`。该值接近 UMW PC817 的 `IF=5 mA` CTR 测试点，且远低于 BW6103 `ILED=30 mA` 绝对最大值。RLED1/RLED2 必须分别串联，不能省略或共用。系统侧 `RPU1/RPU2=4.7 kΩ` 是当前起始值；低电平仍须在 PC817C-S 的最小 CTR、全温度、老化和上拉容差下验证，同时满足 ESP32 输入和 74LVC08APW `VIL`。BW6103 对 LED 输出的完整压降/顺从电压未给出，首板须测实际 `IF`；若实测偏离，按测得的 LED 脚电压复核 330 Ω，但原理图先按每路 330 Ω 落位。
+**RLED1/RLED2 锁定为 330 Ω，1%，0.125 W，C1/C2 各一只。** 用 BW6103 最低报警电压 `VDD=3.15 V` 和 PC817C-S `VF=1.4 V` 作保守估算：目标 `IF≥5 mA` 时 `R≤(3.15−1.4)/5 mA=350 Ω`，取标准值 330 Ω 得 `IF≈5.3 mA`；若 `VF≈1.2 V`，则约 `5.9 mA`。该值接近 UMW PC817 的 `IF=5 mA` CTR 测试条件，且远低于 BW6103 `ILED=30 mA` 绝对最大值。RLED1/RLED2 必须分别串联，不能省略或共用。系统侧 `RPU1/RPU2=4.7 kΩ` 是当前起始值；低电平仍须在 PC817C-S 的最小 CTR、全温度、老化和上拉容差下验证，同时满足 ESP32 输入和 74LVC08APW `VIL`。BW6103 对 LED 输出的完整压降/顺从电压未给出，首板须测实际 `IF`；若实测偏离，按测得的 LED 脚电压复核 330 Ω，但原理图先按每路 330 Ω 落位。
 
 光耦输入或 `RLEDx` 开路时，输出侧呈现“无报警”高电平；当前方案没有断线诊断。硬件停充仍由 `CELL1_OV_N`、`CELL2_OV_N` 经过 74LVC08APW 完成，MCU 只识别故障来源。
 
@@ -110,18 +110,18 @@ C2 CELL2_OV_N ──┬── ESP32 GPIO12 / QFN56 pin 17
 
 74LVC08APW pin 3  (1Y)  = CELLS_OK
 74LVC08APW pin 4  (2A)  = CELLS_OK
-74LVC08APW pin 5  (2B)  = POWER_OK
-74LVC08APW pin 6  (2Y)  = PERMIT
-74LVC08APW pin 9  (3A)  = PERMIT
-74LVC08APW pin 10 (3B)  = MAIN_REQ (ESP32 GPIO14)
-74LVC08APW pin 8  (3Y)  = MAIN_ON → BQ25792 CE 许可级
-74LVC08APW pin 12 (4A)  = PERMIT
-74LVC08APW pin 13 (4B)  = AUX_REQ (ESP32 GPIO15)
-74LVC08APW pin 11 (4Y)  = AUX_ON → TPS2553 EN
+74LVC08APW pin 5  (2B)  = CHARGE_REQ（方案 B：ESP32 GPIO14；方案 A/C：CH32 PA13）
+74LVC08APW pin 6  (2Y)  = CHARGE_OK
+74LVC08APW pin 9  (3A)  = CHARGE_OK
+74LVC08APW pin 10 (3B)  = 3V3
+74LVC08APW pin 8  (3Y)  = TPS2553_EN → TPS2553 EN（高有效）
+74LVC08APW pin 12 (4A)  = CHARGE_OK
+74LVC08APW pin 13 (4B)  = 3V3
+74LVC08APW pin 11 (4Y)  = BQ_CE_DRV → CE 接口级反相 → BQ25792 CE（低有效）
 74LVC08APW pin 14 = 3V3；pin 7 = GND；两脚之间就近放置 100 nF。
 ```
 
-74LVC08APW 四门全部使用，输入不得悬空。逻辑输出至 BQ25792 CE 的最终电平/偏置仍须按 CE 引脚规格完成接口级核算；`MAIN_ON` 是许可逻辑，不应未经核算直接等同 CE 电压。
+74LVC08APW 四门全部使用，输入不得悬空。第 3、4 门 3B/4B 固定接 3V3，作为 `CHARGE_OK` 的两路缓冲输出，分别驱动 TPS2553 EN 和 BQ25792 CE 接口级；BQ25792 CE 低有效，CE 接口级必须包含反相并完成电平/默认偏置核算，不能把 `BQ_CE_DRV` 直接当作 CE。
 
 | 通道 | 本地报警转换 | 系统地输出 | 后级 |
 | --- | --- | --- | --- |
@@ -171,7 +171,7 @@ BW6103 的第 5 脚 IOUT 驱动外部均衡 MOS，泄流电流由外部电阻阵
 | 单体身份 | 分别触发 C1、C2 | GPIO11/GPIO12 只报告对应单体 |
 | 硬件停充 | 任一报警后测 CE 与 EN | 主充和辅助充均关闭 |
 | 中点隔离 | 触发一节时测 BM 电流 | 不形成大电流跨节通路 |
-| 逻辑电源 | 3V3 上电/掉电 | `POWER_OK=0` 时禁止充电 |
+| 逻辑电源 | 3V3 上电/掉电、brownout | 3V3 失电或网格输出高此时充电许可保持关闭，不出现误开通 |
 | 均衡电流 | 以分流器测量 | 与电阻阵列计算值一致 |
 | MCU 掉电 | 关闭 3V3，保持电容带电 | 报警仍能关闭充电请求 |
 
@@ -181,6 +181,5 @@ BW6103 的第 5 脚 IOUT 驱动外部均衡 MOS，泄流电流由外部电阻阵
 | --- | --- | --- |
 | BW6103 LED 与 PC817 输入匹配 | RLED1/RLED2 已按最坏 `VF_max` 取 330 Ω，仍需确认 BW6103 实际输出波形 | 实测每路 LED 电流、光耦低电平和默认状态 |
 | CE 默认偏置与掉电状态 | 需结合 BQ25792 CE 输入规格最终确认 | 首板前完成最坏条件校核 |
-| `POWER_OK` 来源与复位默认值 | 本文只定义逻辑语义，尚未锁定电源监控输出器件 | 原理图落实监控器、上拉/下拉和掉电状态后再投板 |
 | 单体容量公差 | 卖家称配对，无实测数据 | 四线法测容量，或首次充电用 1–2 A |
 | GPIO 报警输入抗干扰 | 需要验证 4.7 kΩ 上拉和板级滤波 | 触发单体报警及焊接噪声时同时测 GPIO11/12 |

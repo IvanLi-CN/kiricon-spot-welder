@@ -6,7 +6,7 @@
 
 ## 决策
 
-方案 B 的主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，3V3 控制电源采用 `TPS62933`（需要 `POWER_OK` 时使用引脚兼容的 `TPS62933P`），栅极电源采用 `TPS61089RNR`，放电 MOSFET 栅极采用 `UCC27624DGN` ×2。快速过流主关断由 `TLV3501AIDBVR`、`SN74LVC2G00DCUR` 和 `SN74LVC2G08DCUR` 组成的外部硬件链路直接撤销 driver permit，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。方案 A 的架构边界另见 ADR 0002。
+方案 B 的主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，3V3 控制电源采用 `TPS62933DRLR`（无 PG），栅极电源采用 `TPS61089RNR`，放电 MOSFET 栅极采用 `UCC27624DGN` ×2。快速过流主关断由 `TLV3501AIDBVR`、`SN74LVC2G00DCUR` 和 `SN74LVC2G08DCUR` 组成的外部硬件链路直接撤销 driver permit，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。方案 A 的架构边界另见 ADR 0002。
 
 ## GPIO 与调试策略
 
@@ -17,7 +17,7 @@
 | 功能 | 器件 |
 | --- | --- |
 | PD PHY | `FUSB302B10MPX`，I²C `0x24` |
-| 3V3 控制电源 | `TPS62933`，3.3 V / 3 A synchronous buck；`POWER_OK` 链路使用 `TPS62933P` PG |
+| 3V3 控制电源 | `TPS62933DRLR`，3.3 V / 3 A synchronous buck；无 PG |
 | Gate boost | `TPS61089RNR`，目标 10 V |
 | MOS driver | `UCC27624DGN` ×2，四通道独立输出 |
 | 过流 comparator | `TLV3501AIDBVR` |
@@ -38,7 +38,7 @@
 
 ## 后续验证
 
-具体器件和 GPIO 已冻结，但首板仍必须完成：过流主链路总延迟、MCPWM fault、单次波形不重复、UCC27624 默认关闭、TPS62933/TPS61089 热与瞬态、ADC1 DMA、FUSB302B PDO 协商、detach/Hard Reset 以及所有启动/复位状态测试。清单见 [open-questions.md](../notes/open-questions.md)。
+具体器件和 GPIO 已冻结，但首板仍必须完成：过流主链路总延迟、MCPWM fault、单次波形不重复、UCC27624 默认关闭、TPS62933DRLR/TPS61089 热与瞬态、ADC1 DMA、FUSB302B PDO 协商、detach/Hard Reset 以及所有启动/复位状态测试。清单见 [open-questions.md](../notes/open-questions.md)。
 
 ## 依据
 
@@ -52,5 +52,5 @@
 - [FUSB302B Datasheet Rev.5](https://www.onsemi.com/pdf/datasheet/fusb302b-d.pdf)
 - [TI UCC27624 Datasheet](https://www.ti.com/lit/ds/symlink/ucc27624.pdf)
 - [TI TLV3501 Datasheet](https://www.ti.com/lit/ds/symlink/tlv3501.pdf)
-- [TI TPS62933 Datasheet](https://www.ti.com/lit/ds/symlink/tps62933.pdf)
+- [TI TPS62933DRLR Datasheet](https://www.ti.com/lit/ds/symlink/tps62933.pdf)
 - [TI TPS61089 Datasheet](https://www.ti.com/lit/ds/symlink/tps61089.pdf)

@@ -200,7 +200,7 @@ $$I_{test}=\sqrt{\frac{2E_{AS}}{L}}=\sqrt{\frac{2\times2.3}{1\ \text{mH}}}=68\ \
 1. ESP32 上电、boot strap 采样和 GPIO 尚未初始化；
 2. brownout、硬件 reset、看门狗 reset；
 3. USB Serial/JTAG 下载器接管 GPIO；
-4. TPS62933 3V3 轨掉电；
+4. TPS62933DRLR 3V3 轨掉电；
 5. TPS61089 或 UCC27624 VDD 低于 UVLO；
 6. comparator 触发和 latch 锁存；
 7. MCPWM 任务或普通 RTOS 任务卡死。
@@ -218,7 +218,7 @@ ESP32 看门狗只作为监督和恢复机制，不能代替 MCPWM one-shot 或�
 | comparator 输入和 fault 线远离栅极、续流和大电流母排 | 减少误触发和共阻抗耦合 |
 | `DRIVER_EN_SAFE` 短、直接、可测 | 保证主关断路径可核验 |
 | 续流二极管紧靠开关管 | 缩短钳位回路并降低尖峰 |
-| 示波器测试点覆盖 comparator、OC_LATCH_OK、EN、各栅极和 VDS | 测量最坏关断延迟和波形 |
+| 示波器测量 comparator、OC_LATCH_OK、EN、各栅极和 VDS | 测量最坏关断延迟和波形 |
 
 ## 10. 验证
 

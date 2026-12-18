@@ -19,7 +19,7 @@ sequenceDiagram
   C-->>F: Accept / PS_RDY
   M->>C: VBUS measurement confirmation
   M->>B: Configure charge path
-  M->>B: Assert MAIN_REQ / AUX_REQ
+  M->>B: Assert CHARGE_REQ
 ```
 
 ## 2. FUSB302B 的职责
@@ -38,7 +38,7 @@ FUSB302B 不负责完整的 PD policy。PD message 的选择、状态转换和�
 - Message ID、GoodCRC、超时、Soft Reset、Hard Reset 和重试；
 - VBUS 达标确认与异常回退；
 - detach、brownout、VBUS 异常时关闭充电请求；
-- 协商结果与 `POWER_OK`、单体过压许可和焊接状态的联锁。
+- 协商结果与单体过压许可和焊接状态的联锁。
 
 FUSB302B 的 TX/RX FIFO 由 I²C 访问，`INT_N` 为开漏输出，配置外部上拉并处理 FIFO 溢出、总线恢复和异常中断。
 
@@ -48,15 +48,13 @@ FUSB302B 的 TX/RX FIFO 由 I²C 访问，`INT_N` 为开漏输出，配置外部
 FUSB302B + ESP32 PD policy
              │
              ├─ VBUS actual check
-             ├─ charger configuration
-             └─ POWER_OK
+             └─ charger configuration
 
 CELL1_OV_N ─┐
-CELL2_OV_N ─┼─ 74LVC08APW ── MAIN_ON / AUX_ON
-POWER_OK ───┘
+CELL2_OV_N ─┼─ 74LVC08APW ── CHARGE_OK → TPS2553_EN / BQ25792 CE
 ```
 
-PD 协商成功不等于允许充电。只有 VBUS 实测、BQ25792 配置、`CELLS_OK` 和 `POWER_OK` 同时有效，才允许 `MAIN_REQ`、`AUX_REQ` 进入许可逻辑。FUSB302B 不得绕过现有单体过压硬件切断链路。
+PD 协商成功不等于允许充电。只有 VBUS 实测、BQ25792 配置和 `CELLS_OK` 同时有效，才允许单一 `CHARGE_REQ` 进入许可逻辑。FUSB302B 不得绕过现有单体过压硬件切断链路。
 
 ## 5. 电压档位
 

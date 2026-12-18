@@ -244,7 +244,7 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | 过流 | >OC_REF（暂按 2000–2500 A） | 直接撤销 driver permit | TLV3501 → SN74LVC2G08 → UCC27624 EN | **硬件** |
 | 过流锁存 | comparator 触发 | 保持 driver 关闭 | SN74LVC2G00；GPIO42/MCPWM FAULT0 | **硬件** |
 | 过温 | >80 ℃ | 禁焊 | NTC + GPIO6/ADC1_CH5 | 固件 |
-| 充电故障 | BQ25792/PD fault | 禁焊 + 停充 | I²C、GPIO14/15 请求撤销、硬件许可 | 混合 |
+| 充电故障 | BQ25792/PD fault | 禁焊 + 停充 | I²C、GPIO14 `CHARGE_REQ` 撤销、硬件许可 | 混合 |
 | 固件跑飞 | 看门狗超时 | 复位，外部 permit 下拉 | ESP32 watchdog + UCC27624 EN 下拉 | 硬件默认态 |
 | 栅极失能 | GPIO40 低或 3V3/GATE UVLO | 关闭 | `DRIVER_EN_SAFE` + UCC27624 UVLO | **硬件** |
 | AUTO 超时 | 30 s 无放电 | 退回 SAFE | 固件 | 固件 |
@@ -316,7 +316,7 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 
 ## 8. 与充电的关系
 
-接触检测电流只有约 59 µA，对充电无明显影响。充电器在点焊瞬间可能看到约毫伏级的电压塌陷，BQ25792 控制环是否需要暂停由实测决定；在焊接状态机中可以撤销 GPIO14/15 请求，但不能用软件暂停代替单体报警硬件切断。
+接触检测电流只有约 59 µA，对充电无明显影响。充电器在点焊瞬间可能看到约毫伏级的电压塌陷，BQ25792 控制环是否需要暂停由实测决定；在焊接状态机中可以撤销 GPIO14 `CHARGE_REQ`，但不能用软件暂停代替单体报警硬件切断。
 
 ## 9. 布局要求
 
