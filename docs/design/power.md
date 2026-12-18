@@ -1,6 +1,6 @@
-| 5 | 确认 VBUS、`CELLS_OK`、充电器状态和单体报警均正常 |# 供电架构
+# 供电架构
 
-本文保留输入、储能、充电、控制电源和焊接瞬态的详细预算；方案 B 的 ESP32-S3、PD PHY、3V3 buck、10 V gate boost 和外部 driver 接口以 [mcu-b.md](mcu-b.md) 及对应选型文档为准。3V3 控制电源由 `TPS62933DRLR` 从 VBUS 取电，方案 A 的控制器和用户交互板供电边界见 [mcu-a.md](mcu-a.md) 第 3.1 节；方案 C（无 ESP32、I²C OLED 直连 CH32）使用 `TPS79933DDCR` 3V3 LDO，见 [ldo.md](../selection/ldo.md)。
+本文保留输入、储能、充电、控制电源、栅极驱动电源和焊接瞬态的详细预算。3V3 控制轨统一使用 `TPS62933DRLR` 从 VBUS 取电，所有装配方案共用；栅极驱动电源按装配方案不同，方案 B 使用 `TPS61089RNR` 外部 boost，方案 A/C 使用 CH32M030 内部 `VDD8` LDO，具体接口见 [gate-supply.md](../selection/gate-supply.md) 和对应 MCU 文档。
 
 ## 1. 输入规格
 
@@ -15,39 +15,39 @@
 FUSB302B10MPX 只提供 Type-C/PD PHY；PD policy engine 运行在 ESP32-S3。协商、VBUS 确认和充电许可完成前，BQ25792 的充电请求与 TPS2553 辅助通路均保持关闭。
 
 
-本电源树、3V3 负载预算和 ESP32-S3 峰值假设适用于方案 B；方案 A 的 CH32M030、ESP32-C3、屏幕和蜂鸣器也使用同一架构的 `TPS62933DRLR` 3V3 控制轨，由 VBUS 取电，负载预算需在方案 A 验收中实测；方案 C 的 CH32M030 与 I²C OLED 使用 `TPS79933DDCR` 3V3 LDO。CH32M030 的 `VDD33` 均直接连接 `3V3` 网络，供电边界见 [mcu-a.md](mcu-a.md) 第 3.1 节。
+3V3 控制轨为所有控制板负载共用；各装配方案的电源脚和去耦约束见对应 MCU 文档，统一 3V3 选型见 [ldo.md](../selection/ldo.md)。
 
 ## 2. 电源树
 
 ```mermaid
 flowchart TB
-  USB["USB-C"] --> PHY["FUSB302B10MPX\nPD PHY"]
-  USB --> VBUS["VBUS 5/9/12V"]
-  PHY --> MCU["ESP32-S3FH4R2\nPD policy"]
+  USB["USB-C"] --> VBUS["VBUS 5/9/12V"]
   VBUS --> CHG["BQ25792\n升降压充电"]
-  CHG --> SYS["SYS 2.5-6.04V"]
   VBUS --> CTRL["TPS62933DRLR\n3V3_CTRL / 3A"]
-  SYS --> GATE["TPS61089RNR\n10V GATE_VCC"]
-  CTRL --> MCU3["ESP32 + FUSB302B\n显示与模拟前端"]
-  GATE --> DRV["UCC27624DGN ×2"]
-  DRV --> MOS["4× HYG006\n放电开关"]
-  CHG --> CAP["2S 825F\n5.9V 工作点"]
-  CAP --> MOS
+  CHG --> SYS["SYS 2.5-6.04V"]
+  SYS --> AUX["TPS2553\nSYS→BAT 辅助通路"]
+  SYS --> GATE["栅极驱动电源\n方案 B: TPS61089RNR 10V\n方案 A/C: CH32 VDD8 内部 LDO"]
+  CTRL --> LOAD["控制板 MCU、显示、\nPD/模拟前端、逻辑"]
+  AUX --> CAP["2S 825F\n5.9V 工作点"]
+  GATE --> DRV["栅极驱动器\n按装配方案"]
+  CHG --> CAP
+  CAP --> MOS["4× HYG006\n放电开关"]
   CAP --> BAL["BW6103\n均衡与过压保护"]
+  DRV --> MOS
 ```
 
 | 轨 | 电压 | 来源 | 负载 | 说明 |
 | --- | --- | --- | --- | --- |
 | `VBUS` | 5/9/12 V，按 PD 协商 | USB-C 输入 | BQ25792、PD/控制上游 | 焊接电流不经此轨 |
-| `SYS` | 2.5–6.04 V | BQ25792 | TPS61089、TPS2553 | `VSYSMIN=2500 mV`（不低于预充阈值的合法最小值）；SYS 最低 2.5 V，高于 2.5 V 后跟随 VBAT |
-| `3V3_CTRL` | 3.3 V / 3 A | `TPS62933DRLR`（VBUS 输入） | 方案 A/B：ESP32、显示、FUSB302B、INA240、TLV3501、逻辑 | 由 VBUS 降压；方案 C 改用 `TPS79933DDCR` 3.3 V / 200 mA LDO |
-| `GATE_VCC` | 10 V 目标 | `TPS61089RNR` boost | UCC27624DGN ×2 | 与 3V3 分开供电和回流 |
+| `SYS` | 2.5–6.04 V | BQ25792 | 栅极驱动电源、TPS2553 | `VSYSMIN=2500 mV`（不低于预充阈值的合法最小值）；SYS 最低 2.5 V，高于 2.5 V 后跟随 VBAT |
+| `3V3_CTRL` | 3.3 V / 3 A | `TPS62933DRLR`（VBUS 输入） | 控制板 MCU、显示、PD/模拟前端、逻辑 | 由 VBUS 降压；所有装配共用 `TPS62933DRLR` |
+| `GATE_VCC` / `VDD8` | 方案 B：10 V；方案 A/C：CH32M030 内部 LDO 5/8 V | 方案 B：`TPS61089RNR` boost；方案 A/C：`VHV → VDD8` 内部 LDO | 方案 B：UCC27624DGN ×2；方案 A/C：CH32M030 LO0/LO1 | 与 3V3 分开供电和回流 |
 | `BAT` | 5.9 V 工作点 | BQ25792 + TPS2553 | 4 只放电 MOSFET、均衡与过压保护 | 主储能回路 |
 | `PACK_P/PACK_N` | 约 5.9 V | 2S 超级电容组 | 焊笔、MOSFET、续流二极管 | 不给控制电源供电 |
 
 ## 3. SYS 与储能电容组
 
-BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给控制 buck 和 gate boost，电容组经主充电路径与 TPS2553 辅助路径达到 5.9 V 工作点。`VREG`、`VBAT_LOWV`、`VSYSMIN` 和充电定时器必须由 MCU 在允许充电前写入并回读确认；`VSYSMIN=2500 mV`，规则是不低于预充阈值并取最小合法值。
+BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给控制 buck 和栅极驱动电源，电容组经主充电路径与 TPS2553 辅助路径达到 5.9 V 工作点。`VREG`、`VBAT_LOWV`、`VSYSMIN` 和充电定时器必须由 MCU 在允许充电前写入并回读确认；`VSYSMIN=2500 mV`，规则是不低于预充阈值并取最小合法值。
 
 电容组按 2S、约 825 F、5.9 V 工作点计算，焊接主回路预算仍为：
 
@@ -67,7 +67,7 @@ BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给控
 
 ## 4. 3V3_CTRL：TPS62933DRLR
 
-`TPS62933DRLR` 是 TI 3.8–30 V 输入、3 A 连续输出的同步降压转换器，SOT583（DRL）封装，输出可调；1.2 MHz 档使用 2.2 µH 电感。3V3 控制电源由 VBUS（5/9/12 V）直接供电；选定 `TPS62933DRLR`（无 PG），第 7 脚按 TPS62933DRLR 数据手册的 SS 引脚要求连接。方案 A 与方案 B 的 3V3 负载预算不同，方案 A 需在首板实测确认。
+`TPS62933DRLR` 是 TI 3.8–30 V 输入、3 A 连续输出的同步降压转换器，SOT583（DRL）封装，输出可调；1.2 MHz 档使用 2.2 µH 电感。3V3 控制轨由 VBUS（5/9/12 V）直接供电；选定 `TPS62933DRLR`（无 PG），第 7 脚按 TPS62933DRLR 数据手册的 SS 引脚要求连接。3V3 为所有装配方案共用，负载预算按最高负载配置估算，首板按实际装配实测确认。
 
 ### 4.1 连接和初始外围
 
@@ -91,22 +91,22 @@ BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给控
 
 | 负载 | 设计电流 |
 | --- | ---: |
-| ESP32-S3FH4R2 active + Wi-Fi/BLE 峰值 | 500 mA budget |
-| LCD 逻辑与背光支路 | 100 mA |
-| FUSB302B | 10 mA class |
-| INA240、TLV3501、74LVC、传感器 | 30 mA |
+| 最高负载 MCU active + Wi-Fi/BLE 峰值 | 500 mA budget |
+| 显示逻辑与背光支路 | 100 mA |
+| PD PHY | 10 mA class |
+| 电流采样、比较器、逻辑门、传感器 | 30 mA |
 | 逻辑 LED、蜂鸣器控制和裕量 | 100 mA |
 | **总设计预算** | **740 mA** |
 
-740 mA 是方案 B 的热、瞬态和布局预算，不是软件可以长期超出的额定值。ESP32 峰值由近端 bulk 电容和低阻 3V3 走线承担，TPS62933DRLR 负责平均功率与恢复。屏逻辑、FUSB302B、INA240、TLV3501 和逻辑门必须分别就地放置 100 nF；ESP32 另放低 ESR bulk 电容。方案 A 的 `CH32M030K8U7 + ESP32-C3` 负载按 3.3 V 轨共用 `TPS62933DRLR`，首板需实测总电流和纹波。
+740 mA 是含 Wi-Fi MCU 的最高负载配置的热、瞬态和布局预算，不是软件可以长期超出的额定值。MCU 峰值由近端 bulk 电容和低阻 3V3 走线承担，TPS62933DRLR 负责平均功率与恢复。显示、PD PHY、模拟前端和逻辑门必须分别就地放置 100 nF；MCU 另放低 ESR bulk 电容。所有装配共用该 3V3 轨，首板按实际装配实测总电流和纹波。
 
 ### 4.3 控制地与模拟地
 
 Wi-Fi 射频回流、ADC 模拟地、FUSB CC/I²C 和 gate driver 回流不能共用高 $di/dt$ 的功率路径。`AGND_SENSE` 从 INA240 功率板通过板对板连接器进入 MCU 板，再在规定单点与控制地连接；`GND_KELVIN`、`GND_PWR` 和 `GND_STAR` 的关系见 [gate-drive.md](gate-drive.md)。
 
-## 5. GATE_VCC：TPS61089
+## 5. 栅极驱动电源：TPS61089（方案 B）
 
-`TPS61089RNR` 从 `SYS/BAT = 2.5–6.04 V` boost 至 10 V，独立供给两颗 UCC27624。它是 2.7–12 V 输入、4.5–12.6 V 输出的同步 boost，峰值开关电流由 `RILIM` 设定。
+`TPS61089RNR` 从 `SYS/BAT = 2.5–6.04 V`（低于 2.7 V 时 boost 不启动，禁止焊接）boost 至 10 V，独立供给两颗 UCC27624。它是 2.7–12 V 输入、4.5–12.6 V 输出的同步 boost，峰值开关电流由 `RILIM` 设定。
 
 | 项 | 当前值/要求 |
 | --- | --- |
@@ -122,7 +122,7 @@ Wi-Fi 射频回流、ADC 模拟地、FUSB CC/I²C 和 gate driver 回流不能�
 | EN | 接 `VIN`（高有效，接 VIN 始终使能；不使用 `POWER_ENABLE`） |
 | 输出钳位 | 10–12 V 低电感 TVS/zener，按瞬态确认 |
 
-`GATE_VCC` 不连接 ESP32 3V3，不从焊接 MOSFET drain/source 直接取电。UCC27624 的 VDD 去耦和 PowerPAD 地回流按 [gate-drive.md](gate-drive.md) 执行。栅极供电短路、过流和热关断不得让 `DRIVER_EN_SAFE` 变为有效；UCC27624 UVLO 时输出保持低。
+`GATE_VCC` 不连接 3V3 控制轨，不从焊接 MOSFET drain/source 直接取电。UCC27624 的 VDD 去耦和 PowerPAD 地回流按 [gate-drive.md](gate-drive.md) 执行。栅极供电短路、过流和热关断不得让 `DRIVER_EN_SAFE` 变为有效；UCC27624 UVLO 时输出保持低。
 
 ## 6. PD、VBUS 与充电流程
 
@@ -191,7 +191,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 - [方案 A MCU 与引脚分配](mcu-a.md)
 - [BQ25792 充电设计](charging.md)
 - [均衡与过压保护](balancing-and-ovp.md)
-- [3V3 regulator 选型](../selection/ldo.md)
+- [3V3 电源选型](../selection/ldo.md)
 - [栅极驱动电源选型](../selection/gate-supply.md)
 - [外部栅极驱动器选型](../selection/gate-driver.md)
 - [ESP32-S3 Series Datasheet v2.2](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)

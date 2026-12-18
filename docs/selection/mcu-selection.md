@@ -9,7 +9,7 @@
 | `CH32M030K8U7` | 功率/控制板 | 电压与电流采样、I²C、焊接状态机、波形、保护联锁、充电控制和 USB-C/PD |
 | `ESP32-C3` | 用户交互板 | 五向摇杆、SPI 屏幕、蜂鸣器、用户设置、状态显示和 UART |
 
-方案 A 由 CH32M030 直接承担方案 B 中 `UCC27624DGN` 与 `FUSB302B` 的功率驱动和 USB-PD PHY 功能，不装配外部栅极驱动器或外部 PD PHY。放电路径不增加外部保护器件：过流检测用 CH32 片上 `ISP1/OPA3 → CMP2`（P=`ISP1` 经 OPA3，N=内部 4-bit DAC），经 `CMP2_BK_EN` 片内触发 `TIM1` 硬件刹车；`PA13` 用作 `CHARGE_REQ` 输出（10 kΩ 下拉）。方案 A 保留 USB（`PB0/PB1`）、UART（`PB5/PB6`）和两线 SDI（`PA2/PA3`），总压经 I²C 读 BQ25792 VBAT；3V3 使用 `TPS62933DRLR`，由 VBUS 取电。
+方案 A 由 CH32M030 直接承担方案 B 中 `UCC27624DGN` 与 `FUSB302B` 的功率驱动和 USB-PD PHY 功能，不装配外部栅极驱动器或外部 PD PHY。放电路径不增加外部保护器件：过流检测用 CH32 片上 `ISP1/OPA3 → CMP2`（P=`ISP1` 经 OPA3，N=内部 4-bit DAC），经 `CMP2_BK_EN` 片内触发 `TIM1` 硬件刹车；`PA13` 用作 `CHARGE_REQ` 输出（10 kΩ 下拉）。方案 A 保留 USB（`PB0/PB1`）、UART（`PB5/PB6`）和两线 SDI（`PA2/PA3`），总压经 I²C 读 BQ25792 VBAT。
 
 方案 A 的完整 MCU 职责、UART 和验收标准见 [方案 A MCU 设计](../design/mcu-a.md)，引脚分配见该文档第 3 节和第 4.6 节。
 
@@ -23,7 +23,6 @@
 | `TLV3501AIDBVR` | 功率板 | 外部过流 comparator |
 | `SN74LVC2G00DCUR` | 功率板 | 过流 fault latch |
 | `SN74LVC2G08DCUR` | 功率板 | driver permit |
-| `TPS62933DRLR` | 共用控制电源 | 3.3 V / 3 A 控制电源（无 PG） |
 | `TPS61089RNR` | 功率板 | 10 V `GATE_VCC` |
 
 方案 B 的完整 GPIO、ADC、MCPWM、板间接口和复位边界见 [方案 B MCU 设计](../design/mcu-b.md)，引脚分配见该文档第 3 节，USB-PD 流程见 [方案 B USB PD 设计](../design/pd.md)。方案 B 的 ESP32-S3 USB Serial/JTAG 走用户交互板独立 USB-C 调试口，不复用功率板 PD USB-C 的 `D+/D−`。
@@ -32,7 +31,7 @@
 
 方案 C 不使用 ESP32，也不使用 UART 用户交互板；`CH32M030K8U7` 在功率/控制板上完成采样、保护、充电、USB-C/PD 和焊接控制，并通过 I²C 直接驱动 OLED 显示。功率级、栅极驱动、片上 `CMP2 → TIM1` 过流刹车和 CH32M030 引脚功能复用方案 A 的 CH32M030 部分，见 [方案 A MCU 设计](../design/mcu-a.md)。
 
-方案 C 的 3V3 负载只有 CH32M030、I²C OLED 和本地逻辑，使用 `TPS79933DDCR` 200 mA 3.3 V LDO，不使用方案 A/B 的 `TPS62933DRLR`。
+方案 C 的 I²C OLED 与 BQ25792 共用 CH32M030 `I2C1`（`PB2/PB3`），OLED 地址 0x3C、BQ25792 地址 0x6B，见 [方案 A MCU 设计](../design/mcu-a.md) 3.12 节。
 
 ## 4. 共用安全约束
 
@@ -51,7 +50,6 @@
 | --- | --- | --- | --- |
 | 用户交互 MCU | ESP32-C3 | ESP32-S3FH4R2 | 无；CH32M030 直接驱动 I²C OLED |
 | 功率控制 MCU | CH32M030K8U7 | ESP32-S3FH4R2 | CH32M030K8U7 |
-| 3V3 电源 | TPS62933DRLR（VBUS 输入） | TPS62933DRLR（VBUS 输入） | TPS79933DDCR |
 | USB-PD | CH32M030 直接实现，见 `mcu-a.md` | [方案 B USB PD 设计](../design/pd.md) | CH32M030 直接实现 |
 | USB 数据 | CH32M030 USBFS，`PB0/PB1` 接 USB-C `D+/D−` | ESP32-S3 USB Serial/JTAG（用户交互板独立调试 USB-C） | CH32M030 USBFS |
 | 栅极驱动 | CH32M030 两路 LO 分组输出，每组驱动两只 MOSFET | UCC27624DGN ×2，四路独立 | CH32M030 两路 LO 分组输出 |

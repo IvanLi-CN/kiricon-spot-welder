@@ -59,14 +59,14 @@ PB0/PB1 (UDP/UDM) ──────────────────→ USB-
 PA2/PA3 (SDI) ──────────────────────→ SWCLK/SWDIO 调试
 PB5/PB6 (UART1) ────────────────────→ ESP32-C3 GPIO21/GPIO20
 PA14 / ADC_IN9 ─────────────────────→ NTC_SENSE
-PB2/PB3 (I2C1) ─────────────────────→ BQ25792、TPS2553
+PB2/PB3 (I2C1) ─────────────────────→ BQ25792（0x6B）；方案 C OLED（0x3C）
 ```
 
 ### 3.1 电源与地
 
 | 引脚 | 网络 | 来源 | 约束 |
 | --- | --- | --- | --- |
-| `VDD33` pin 21 | `3V3` | `TPS62933DRLR` 3.3 V 输出（由 VBUS 供电） | 3.3 V 控制/模拟轨；必须直接连接系统 `3V3` 网络。方案 C（无 ESP32、I2C OLED 直连）复用本引脚与片上刹车，但 3V3 由 `TPS79933DDCR` LDO 提供 |
+| `VDD33` pin 21 | `3V3` | 系统 `3V3` 控制轨 | 3.3 V 控制/模拟轨；必须直接连接系统 `3V3` 网络 |
 | `VDD8` pin 19 | `VDD8` | CH32 内部高压 LDO，从 `VHV` 生成 | 4.0–10.5 V；`VDD8_SEL` 选择 5–10 V；外接 10 µF 去耦 |
 | `VHV` pin 22 | `VBUS` | USB-C VBUS，经输入保护/OVP | 4.0–29 V；保持 `VDD33 ≤ VDD8 ≤ VHV` |
 | `VSO` pin 10、`VS1/VS2/VS3` pin 14 | `GND_PWR` | 低边驱动参考 | 高侧不使用，`VS` 不悬空 |
@@ -75,21 +75,21 @@ PB2/PB3 (I2C1) ─────────────────────�
 电源拓扑：
 
 ```text
+系统 3V3 ──► VDD33 pin 21 ──► 内核 LDO、IO、ADC 参考
+                     │
+                     └── 100 nF + 1 µF 到 GND
+
 USB-C VBUS ──► VHV pin 22 ──► 内部高压 LDO ──► VDD8 pin 19 ──► LO0/LO1 预驱（VGS = VDD8）
                      │                    │
                      │                    └── 10 µF 到 GND
                      └── 10 µF 到 GND
-
-USB-C VBUS ──► TPS62933DRLR ──► 系统 3V3 ──► VDD33 pin 21 ──► 内核 LDO、IO、ADC 参考
-                                        │
-                                        └── 100 nF + 1 µF 到 GND
 
 VSO / VS1..VS3 ──► GND_PWR（高侧不用）
 ```
 
 数据手册内部为三级 LDO：`VHV → VDD8 → VDD33 → 内核`；外部给 `VDD33` 供 3.3 V 是该手册允许的可选方式，但必须满足 `VDD33 ≤ VDD8 ≤ VHV`。`VDD8_SEL=01`（8.0 V，7.8–8.2 V）要求 `VHV ≥ 8.8 V`；`VDD8_SEL=00`（5.0 V）要求 `VHV ≥ 5.8 V`。本方案焊 MOSFET 选 8 V 档，因为 `VGS = VDD8`，否则 `RDS(on)` 和均流风险变大。
 
-设计要点：`VDD33` 接系统 `3V3`；`VDD8` 由内部 LDO 产生，不得与 `3V3` 或外部 10 V 轨短接；`VHV` 和 `TPS62933DRLR` 都直接取 VBUS。因此 USB 拔出时 `3V3` 与 `VHV` 同时掉电，不会出现控制轨带电而高压域失电的状态；VBUS 未协商到 9 V 以上时 `VDD8` 达不到 8 V，**焊接必须在软件联锁中禁止**，只能充电或显示，不能靠余电点火。若产品要求拔线后从电容组余电焊接，`VHV` 必须改接电容组且增加 ≥ 4 V 升压，这不属于当前设计。
+设计要点：`VDD33` 接系统 `3V3`；`VDD8` 由内部 LDO 从 `VHV` 产生，不得与 `3V3` 或外部 10 V 轨短接；`VHV` 取自 USB-C VBUS。USB 拔出时 `VHV` 与系统 `3V3` 掉电，不能靠余电点火；VBUS 未协商到 9 V 以上时 `VDD8` 达不到 8 V，**焊接必须在软件联锁中禁止**，只能充电或显示。若产品要求拔线后从电容组余电焊接，`VHV` 必须改接电容组且增加 ≥ 4 V 升压，这不属于当前设计。
 
 热预算：高压 LDO 的功耗为 $(VHV - VDD8) \times I_{VDD8}$，其中 $I_{VDD8}$ 主要是预驱开关电荷，单次脉冲 460 nC×2 路；在 12 V VBUS、8 V VDD8 下，即使按 1 kHz 连续满幅开关，平均电流也只 mA 级，温升可忽略。若长时间高压待机导致芯片发热，先降低 `VDD8_SEL` 而不是外部串阻。CH32M030 的 ADC 参考就是 `VDD33`，满量程随 3.3 V 轨波动，去耦必须就近放置。
 
@@ -342,8 +342,8 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | 1 | PA10 | `USER_BUTTON1_N` | GPIO 输入 | 10 kΩ 上拉到 3V3、1 kΩ 串联、100 nF；按下为低；不使用 ISP2 |
 | 2 | PA13 | `CHARGE_REQ` | GPIO 推挽输出，高有效充电请求；直接接 74LVC08 第二门 2B | 10 kΩ 下拉到 GND，复位/高阻默认不请求；不映射为 TIM1_BKIN；外部过流刹车走片内 CMP2 通路 |
 | 3 | PA14 | `NTC_SENSE` | `ADC_IN9` | 10 kΩ / 10 kΩ NTC 分压；保持 `ISP1_SEL_IO=0`、`QDET1_EN=0` |
-| 4 | PB2 | `I2C_SDA` | I²C1 SDA | 开漏，外部上拉至 3V3 |
-| 5 | PB3 | `I2C_SCL` | I²C1 SCL | 开漏，外部上拉至 3V3 |
+| 4 | PB2 | `I2C_SDA` | I²C1 SDA，共 BQ25792/方案 C OLED | 开漏，2.2 kΩ 上拉到 3V3 |
+| 5 | PB3 | `I2C_SCL` | I²C1 SCL，共 BQ25792/方案 C OLED | 开漏，2.2 kΩ 上拉到 3V3 |
 | 6 | PB4 | `VBUS_SENSE` | `ADC_IN17`、VHV/OVP 检测 | 满足 `PB4 ≤ VDD33−0.9 V` |
 | 7 | PB5 | `CH32_UART_RX` | `UART1_RX`，`UART1_RM=010`；原 XI 不使用 | 与 ESP32-C3 GPIO21 交叉；不使用外部 HSE；关闭 UART 硬件流控；串联电阻/ESD |
 | 8 | PB6 | `CH32_UART_TX` | `UART1_TX`，`UART1_RM=010`；原 XO 不使用 | 与 ESP32-C3 GPIO20 交叉；不使用外部 HSE；关闭 UART 硬件流控；串联电阻/ESD |
@@ -381,8 +381,19 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | 去向 | 经静态装配选择接到共用 `CHARGE_REQ` 网络，送 74LVC08APW pin 5（2B） |
 | 静态选择 | 方案 A/C 由 CH32 `PA13` 驱动；方案 B 由 ESP32-S3 `GPIO14` 驱动；未选方案通过 DNI/0 Ω 隔离，禁止同时驱动 |
 | 逻辑 | `CELLS_OK = CELL1_OV_N AND CELL2_OV_N`；`CHARGE_OK = CELLS_OK AND CHARGE_REQ`；`CHARGE_OK` 分别缓冲驱动 TPS2553 EN（高有效）和 BQ25792 CE 接口级（低有效，需反相） |
-| 复位/掉电 | PA13 外部 10 kΩ 下拉，CH32 复位或掉电时 `CHARGE_REQ=0`；74LVC08 无供电时后级 CE/EN 默认关闭 |
+| 复位/掉电 | PA13 外部 10 kΩ 下拉，CH32 复位或掉电时 `CHARGE_REQ=0`。74LVC08 无供电时自身输出高阻，BQ25792 CE 与 TPS2553 EN 的默认关闭必须由后级反相/偏置网络保证，原理图必须明确该网络；首板验收必须测 3V3 掉电与 brownout 时 CE/EN 均保持关闭 |
 | 固件 | 禁止用 I²C 单独绕过硬件许可开启充电；`CHARGE_REQ` 只能在 VBUS、BQ25792 配置、单体与温度检查通过后置高 |
+
+### 3.12 I²C 总线与方案 C OLED
+
+CH32M030 的 I2C1 使用 `PB2`（SDA，pin 4）和 `PB3`（SCL，pin 5），开漏，2.2 kΩ 上拉到 `3V3`，总线速率 400 kHz。总线上挂载 BQ25792（7-bit 地址 0x6B）；方案 C 在同一总线上增加 I²C OLED（SSD1306 兼容，7-bit 地址 0x3C，SA0 固定低）。
+
+| 器件 | 地址 | 说明 |
+| --- | --- | --- |
+| BQ25792 | 0x6B | 充电配置、状态和 VBAT 读取；优先级高于显示 |
+| 方案 C OLED | 0x3C | 4 针 I²C OLED，VCC 接系统 `3V3`，模块电源脚就近 100 nF + 1 µF 去耦 |
+
+注意点：OLED 与 BQ25792 地址不冲突；方案 C 上电后先完成 BQ25792 初始化，再初始化 OLED。OLED 单帧刷新不得长时间占用总线，BQ25792 的 VBAT 读取按 3.6 节的 50 ms 新鲜度要求执行，超时必须重试或报故障。总线锁死时用 9 个 SCL 脉冲加 STOP 恢复并重新初始化两个器件。
 
 ## 4. 用户交互板接口（ESP32-C3）
 

@@ -48,11 +48,11 @@
 | [mosfet.md](selection/mosfet.md) | 放电开关选型与并联计算 |
 | [freewheel-diode.md](selection/freewheel-diode.md) | 续流二极管选型与数量推导 |
 | [charger.md](selection/charger.md) | 充电芯片对比 |
-| [ldo.md](selection/ldo.md) | 方案 A/B 的 TPS62933DRLR 与方案 C 的 TPS79933DDCR 3V3 选型与验收 |
+| [ldo.md](selection/ldo.md) | TPS62933DRLR 3V3 选型与验收 |
 | [gate-supply.md](selection/gate-supply.md) | TPS61089RNR 10 V GATE_VCC 选型与验收 |
 | [protection.md](selection/protection.md) | BW6103 过压保护器件对比 |
 | [mcu-selection.md](selection/mcu-selection.md) | 方案 A/B/C MCU、外部器件和接口对比 |
-| [gate-driver.md](selection/gate-driver.md) | UCC27624DGN 外部 MOS driver 选型 |
+| [gate-driver.md](selection/gate-driver.md) | 方案 B 的 UCC27624DGN 外部 MOS driver 选型 |
 | [overcurrent.md](selection/overcurrent.md) | TLV3501、SR latch、driver permit 选型 |
 | [welding-head.md](selection/welding-head.md) | 焊笔实测与评价 |
 

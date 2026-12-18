@@ -51,10 +51,11 @@ FUSB302B + ESP32 PD policy
              └─ charger configuration
 
 CELL1_OV_N ─┐
-CELL2_OV_N ─┼─ 74LVC08APW ── CHARGE_OK → TPS2553_EN / BQ25792 CE
+CELL2_OV_N ─┼─ AND ── CHARGE_OK → TPS2553_EN / BQ25792 CE
+CHARGE_REQ ─┘
 ```
 
-PD 协商成功不等于允许充电。只有 VBUS 实测、BQ25792 配置和 `CELLS_OK` 同时有效，才允许单一 `CHARGE_REQ` 进入许可逻辑。FUSB302B 不得绕过现有单体过压硬件切断链路。
+PD 协商成功不等于允许充电。只有 VBUS 实测、BQ25792 配置、`CELLS_OK` 和单一 `CHARGE_REQ` 同时有效，才允许 `CHARGE_OK` 置高。FUSB302B 不得绕过现有单体过压硬件切断链路。
 
 ## 5. 电压档位
 

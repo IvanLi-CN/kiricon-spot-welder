@@ -1,6 +1,6 @@
 # 待验证项
 
-本文件只保留尚未通过实测或计算验收的事项；方案 B 的 GPIO、外部 driver、过流链路和关键接口已在 [mcu-b.md](../design/mcu-b.md) 锁定；电源器件型号与各轨预算以 [power.md](../design/power.md) 和 `selection/` 为准。方案 A 的接口和供电边界已在 [mcu-a.md](../design/mcu-a.md) 锁定。每项验证完成后，应把结论并入对应设计文档，并删除或关闭本项。
+本文件只保留尚未通过实测或计算验收的事项；方案 B 的 GPIO、外部 driver、过流链路和关键接口已在 [mcu-b.md](../design/mcu-b.md) 锁定；电源器件型号与各轨预算以 [power.md](../design/power.md) 和 `selection/` 为准。方案 A 的接口和引脚已在 [mcu-a.md](../design/mcu-a.md) 锁定。每项验证完成后，应把结论并入对应设计文档，并删除或关闭本项。
 
 ## 1. 焊接工艺
 
@@ -113,7 +113,7 @@
 5. 验证 FUSB302B PD attach/Request/Accept/PS_RDY/detach/Hard Reset 和 BQ25792 许可。
 6. 最后做显示、背光、接触状态机和完整焊接工艺扫描。
 
-方案 B 的验证接口只以 [方案 B MCU 设计](../design/mcu-b.md) 和 [ADR 0001](../adr/0001-esp32-s3-mcu-migration.md) 为准；第 1 节为共用项，第 2–8 节为方案 B 专属/主要项，方案 A 专属项见第 9 节，方案 C 的 LDO 验证见第 10 节。
+方案 B 的验证接口只以 [方案 B MCU 设计](../design/mcu-b.md) 和 [ADR 0001](../adr/0001-esp32-s3-mcu-migration.md) 为准；第 1 节为共用工艺项，第 2、6、7 节中的功率回路、电容和触发/安全条目为各装配共用，其余条目以方案 B 为主；方案 A 专属项见第 9 节，方案 C 专属项见第 10 节。
 
 ## 9. 方案 A
 
@@ -134,5 +134,4 @@
 
 | 项 | 当前设计 | 验证方法 | 影响 |
 | --- | --- | --- | --- |
-| 3V3 LDO | `TPS79933DDCR` 200 mA LDO，输出 3.3 V；`EN` 接 `IN`；输入轨待确认（VSYSMIN=2.5 V 时 SYS 可低于 3.4 V） | 实测 CH32M030 + OLED + 上拉总电流，验证上电、掉电、纹波和 LDO 温升 | 方案 C 控制电源与 OLED 稳定性 |
-| 3V3 负载预算 | CH32 + I²C OLED + 本地逻辑按 200 mA 预算核算 | 满载和 OLED 刷新时测电流与结温 | 200 mA LDO 余量 |
+| 方案 C I²C OLED | 与 BQ25792 共用 CH32M030 `I2C1`（`PB2/PB3`），OLED 0x3C、BQ25792 0x6B，2.2 kΩ 上拉到 3V3 | OLED 刷新与 BQ25792 VBAT 读取并发、上电初始化、总线超时和 9 个 SCL 脉冲恢复 | 方案 C 显示与充电配置共存 |

@@ -61,7 +61,7 @@ FUSB302B 负责 Type-C attach/orientation 检测、PD BMC PHY、FIFO、GoodCRC �
 - 注入过流阶跃时，`DRIVER_EN_SAFE` 由外部链路直接关闭，CPU 不在主关断闭环中。
 - 同屏测量 comparator、fault、EN、gate、VGS、VDS，给出最坏 fault-to-gate-low 和 VDS-safe 时间。
 - 完成 5/9/12 V PDO、detach、Hard Reset、brownout 和充电许可验证。
-- 完成 GPIO、memory-reserved pins、strapping、USB/JTAG/UART 和封装脚无冲突核对。
+- 完成 GPIO、memory-reserved pins、strapping、USB Serial/JTAG（GPIO19/20）和封装脚无冲突核对。
 
 ## 8. 依据
 
@@ -69,6 +69,5 @@ FUSB302B 负责 Type-C attach/orientation 检测、PD BMC PHY、FIFO、GoodCRC �
 - [ESP32-S3 Technical Reference Manual v1.8](https://documentation.espressif.com/esp32-s3_technical_reference_manual_en.pdf)
 - [FUSB302B Datasheet Rev.5](https://www.onsemi.com/pdf/datasheet/fusb302b-d.pdf)
 - [ESP32-S3FH4R2 引脚分配](../design/mcu-b.md)
-
 - [外部栅极驱动器选型](../selection/gate-driver.md)
 - [过流比较器与故障锁存选型](../selection/overcurrent.md)

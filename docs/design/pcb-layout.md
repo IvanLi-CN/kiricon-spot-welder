@@ -132,7 +132,7 @@ INA240 的两个输入必须 Kelvin 接到：
 
 ### 4.4 双 PCB 布局
 
-本节中的 MCU PCB、ESP32 GPIO 和 MCU↔功率板控制信号分配只适用于方案 B。方案 A 将 CH32M030 放在功率/控制板，用户交互板通过 UART 连接 ESP32-C3；USB-C 座、D+/D− 和 CC 都在 CH32 所在的功率/控制板，不跨板排线。板卡边界见 [mcu-a.md](mcu-a.md)；不得把本节的 ESP32-S3 引脚表当作方案 A 接口。
+本节中的 MCU PCB、ESP32 GPIO 和 MCU↔功率板控制信号分配只适用于方案 B。方案 A 将 CH32M030 放在功率/控制板，用户交互板通过 UART 连接 ESP32-C3；USB-C 座、D+/D− 和 CC 都在 CH32 所在的功率/控制板，不跨板排线。板卡边界见 [mcu-a.md](mcu-a.md)；不得把本节的 ESP32-S3 引脚表当作方案 A 接口。TLV3501、OC_REF 分压、SN74LVC2G00 和 SN74LVC2G08 的放置与“本地闭环”仅适用于方案 B 装配；方案 A/C 不装配这些器件，过流关断由 CH32M030 片上 CMP2→TIM1 完成，若共用 PCB 保留其焊盘必须标注 DNI。
 
 INA240A1、输入分压电阻和输入滤波器放在功率 MOSFET PCB 上，不放在 MCU PCB 或板对板连接器另一侧。TLV3501、OC_REF 分压、SN74LVC2G00 和 SN74LVC2G08 也放在功率 PCB 上，分别靠近 INA240 输出和 UCC27624 的 EN 许可输入；过流主关断保持在功率板本地闭环。原始 WELD_DRAIN、功率源极 Kelvin、分压高阻节点、OC_REF 和 INA240 IN+/IN− 走线均不得通过板对板排针。
 
