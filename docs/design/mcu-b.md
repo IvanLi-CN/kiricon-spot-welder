@@ -104,27 +104,19 @@ GPIO10、16、43、44、47 均不是启动绑带脚；GPIO0/3/45/46 保持不接
 
 状态指示使用单只 `LED_STATUS`（GPIO48）和屏幕；不保留旧的双色 LED 定义。
 
-### 3.4 功率控制与故障逻辑
+### 3.4 功率控制接口
 
-```text
-GPIO39 WELD_PWM_A ─────────────→ UCC27624 U1 INA/INB（Q1/Q2）
-GPIO15 WELD_PWM_B ─────────────→ UCC27624 U2 INA/INB（Q3/Q4）
-GPIO40 DRIVER_EN_REQ ───────────→ SN74LVC1G11DCKR 3 输入与门
-OC_GOOD ────────────────────────→ SN74LVC1G11DCKR 3 输入与门
-OC_LATCH_OK ────────────────────→ SN74LVC1G11DCKR 3 输入与门
-SN74LVC1G11DCKR DRIVER_EN_SAFE ─→ UCC27624 ENA/ENB
+| GPIO | 网络 | 连接 |
+| ---: | --- | --- |
+| 39 | `WELD_PWM_A` | UCC27624 U1 INA/INB，驱动 Q1/Q2 |
+| 15 | `WELD_PWM_B` | UCC27624 U2 INA/INB，驱动 Q3/Q4 |
+| 40 | `DRIVER_EN_REQ` | 过流保护许可链 |
+| 41 | `FAULT_CLEAR_N` | 过流保护锁存清除 |
+| 42 | `OC_FAULT_MON` | 过流保护锁存状态，接 MCPWM `FAULT0` |
 
-LM393DGKR OUT = OC_GOOD（10 kΩ 上拉到 3V3；OC_SENSE/OC_REF 均经 1/2 衰减）
-  normal = 1，overcurrent = 0
-OC_GOOD ────────────────────────→ UOC2A（SN74LVC1G00DBVR）latch set
-GPIO41 FAULT_CLEAR_N ───────────→ UOC2B（SN74LVC1G00DBVR）latch reset
-UOC2B FAULT_Q_N = OC_LATCH_OK
-OC_LATCH_OK ────────────────────→ GPIO42 / MCPWM FAULT0
-```
+`WELD_PWM_A/B` 为两路独立 MCPWM 输出；联动模式下两路由同一 MCPWM timer/operator 事件配置为相同波形，独立模式下可分别设置脉冲。当前引脚预算只支持 A/B 两组独立，不是四只 MOSFET 逐只独立。
 
-WELD_PWM_A/B 为两路独立 MCPWM 输出，分别驱动 U1（Q1/Q2）和 U2（Q3/Q4）；每颗 UCC27624 的 INA/INB 在本组内并联。联动模式下两路由同一 MCPWM timer/operator 事件配置为相同波形，独立模式下可分别设置脉冲；当前引脚预算只支持 A/B 两组独立，不是四只 MOSFET 逐只独立。
-
-两只 `SN74LVC1G00DBVR` 的交叉 NAND 门状态定义为 `FAULT_Q = NAND(OC_GOOD, OC_LATCH_OK)`、`OC_LATCH_OK = NAND(FAULT_CLEAR_N, FAULT_Q)`。正常且已清除时 `FAULT_Q=0/OC_LATCH_OK=1`；过流时 `FAULT_Q=1/OC_LATCH_OK=0`；只有 comparator 恢复正常且 `FAULT_CLEAR_N` 产生低脉冲后才恢复许可；`OC_GOOD=0` 时不得发清除脉冲，否则交叉 NAND 在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。GPIO42 接收锁存后的低有效故障电平，不接 comparator 的窄原始脉冲。
+过流保护拓扑、锁存和许可逻辑见 [过流保护设计](overcurrent-protection.md)。ESP32 只发出 `DRIVER_EN_REQ`、`FAULT_CLEAR_N` 和两路 PWM，并读取 `OC_FAULT_MON`；主关断在功率板本地完成。
 
 ### 3.5 ADC 预算
 

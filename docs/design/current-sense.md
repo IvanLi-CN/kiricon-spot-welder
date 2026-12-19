@@ -182,17 +182,7 @@ ADC `ATTEN3` 标称校准总误差 ±50 mV 映射到电流通道约为 ±44 A（
 
 ### 3.6 外部过流保护
 
-| 项 | 值 |
-| --- | --- |
-| 通路 | 独立 $V_{DS}$ 检测 → `OC_SENSE` → 1/2 分压 → `LM393DGKR` comparator |
-| 阈值 | `OC_REF` 暂按 2000–2500 A 窗口核算；`OC_SENSE` 与 `OC_REF` 均经 1/2 衰减，比较器阈值约 1.125–1.405 V |
-| 极性 | `OC_SENSE < OC_REF` 时 `OC_GOOD=1`；过流时 `OC_GOOD=0`；开漏输出经 10 kΩ 上拉到 3V3 |
-| 延迟 | 以 `LM393DGKR`（约 1.3 µs）、上拉、NAND permit、UCC27624 和 MOSFET 实测为准 |
-| 动作 | 直接撤销 `DRIVER_EN_SAFE`；同时锁存并送 GPIO42/MCPWM FAULT0 |
-
-过流 comparator 不经过 ADC 软件路径；ESP32 MCPWM fault 是二级封锁和诊断路径，不能替代 comparator 到 driver permit 的主关断。具体逻辑见 [overcurrent.md](../selection/overcurrent.md)。
-
-`OC_REF` 的产生、`OC_SENSE`/`OC_REF` 的 1/2 衰减、`LM393DGKR` 比较、SR latch 和 `DRIVER_EN_SAFE` 逻辑都位于功率 PCB；MCU PCB 只接收 `OC_FAULT_MON`，不参与主关断。`ISENSE_AMP` 是测量副本，`OC_SENSE` 是功率板上送往 `LM393DGKR` 输入衰减网络的本地短线，二者来自同一个 INA240 输出节点。
+过流保护拓扑、阈值、锁存和许可逻辑见 [过流保护设计](overcurrent-protection.md)。本节只保留与采样链路相关的边界：`OC_SENSE` 与 `ISENSE_AMP` 来自同一个 INA240 输出节点；`ISENSE_AMP` 是测量副本，`OC_SENSE` 是功率板上送往比较器的本地短线；MCU PCB 只接收 `OC_FAULT_MON`，不参与主关断。
 
 ## 4. 采样与积分
 

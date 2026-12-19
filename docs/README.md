@@ -29,6 +29,7 @@
 | --- | --- |
 | [power.md](design/power.md) | 电源树、上电时序与各轨预算 |
 | [gate-drive.md](design/gate-drive.md) | 方案 B 的 UCC27624DGN 栅极驱动；方案 A 见 `mcu-a.md` |
+| [overcurrent-protection.md](design/overcurrent-protection.md) | 方案 B 的过流保护拓扑、锁存和许可逻辑 |
 | [current-sense.md](design/current-sense.md) | 电流采样、过流判断、诊断与采样安全 |
 | [trigger-and-interlock.md](design/trigger-and-interlock.md) | 触发方式、倒计时、模式联锁与故障显示 |
 | [control.md](design/control.md) | 方案 B 控制需求、状态和脉冲边界；方案 A 见 `mcu-a.md` |
