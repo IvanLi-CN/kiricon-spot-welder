@@ -14,9 +14,10 @@ WELD_DRAIN / GND_PWR Kelvin
         ├── 对称输入分压 ──→ INA240A1 ──┬── ISENSE_AMP ──→ ESP32 ADC 测量分支
         │                              └── OC_SENSE
         │                                      │
-OC_REF ────────────────────────────────────────┤
-                                                ▼
-                                       1/2 衰减 → LM393DGKR
+        │                                 1/2 衰减
+        │                                      ▼
+        │                              LM393DGKR +IN
+3V3 ── 1.00 kΩ / 517 Ω ──→ OC_REF ──→ LM393DGKR −IN
                                                 │
                                              OC_GOOD
                                          ┌──────┴──────┐
@@ -37,32 +38,42 @@ GPIO41 FAULT_CLEAR_N ──→ UOC2B latch reset
 OC_LATCH_OK ──→ GPIO42 / MCPWM FAULT0
 ```
 
-`OC_SENSE` 和 `OC_REF` 均先经 1/2 衰减再进入 `LM393DGKR`，因为该比较器在 3.3 V 供电时输入共模上限约为 1.8 V，而 INA240 在 2000–2500 A 窗口输出约 2.25–2.81 V。衰减后的比较阈值约 1.125–1.405 V。
+`OC_SENSE` 经 1/2 衰减后进入 `LM393DGKR` 的 `+IN`，因为该比较器在 3.3 V 供电时输入共模上限约为 1.8 V，而 INA240 在 2000–2500 A 窗口输出约 2.25–2.81 V。`OC_REF` 是 `3V3` 经 `1.00 kΩ / 517 Ω` 1% 分压得到的比较器阈值，直接进入 `−IN`，不是另一个需要再次衰减的信号；3.3 V 标称下约为 1.125 V，对应约 2000 A。
 
 正常时 `OC_SENSE < OC_REF`，`OC_GOOD=1`；过流时 `OC_GOOD=0`，UOC3 立即撤销 `DRIVER_EN_SAFE`，UOC2A/UOC2B 同时锁存故障。
 
-### 2.1 1/2 衰减网络
+### 2.1 OC_SENSE 的 1/2 衰减
 
-“1/2 衰减”是每路两个 `10.0 kΩ 1%` 电阻构成的等值分压器，不是放大器增益，也不是软件系数：
+“1/2 衰减”是 `OC_SENSE` 上两个 `10.0 kΩ 1%` 电阻构成的等值分压器，不是放大器增益，也不是软件系数：
 
 ```text
 OC_SENSE ── R_SENSE_TOP 10.0 kΩ 1% ──┬── LM393DGKR +IN
                                      └── R_SENSE_BOT 10.0 kΩ 1% ── AGND
-
-OC_REF ─── R_REF_TOP 10.0 kΩ 1% ─────┬── LM393DGKR −IN
-                                     └── R_REF_BOT 10.0 kΩ 1% ── AGND
 ```
 
-每一路满足：
+该分压器满足：
 
 $$V_{CMP}=V_{IN}\cdot\frac{R_{BOT}}{R_{TOP}+R_{BOT}}=V_{IN}\cdot\frac{10.0\text{ k}\Omega}{10.0\text{ k}\Omega+10.0\text{ k}\Omega}=\frac{V_{IN}}{2}$$
 
 - `OC_SENSE` 为 2.25–2.81 V 时，`LM393 +IN` 为 1.125–1.405 V；
-- `OC_REF` 为 2.25–2.81 V 时，`LM393 −IN` 为 1.125–1.405 V；
-- 在 2.81 V 输入下，每路分压器电流约 $2.81\text{ V}/20.0\text{ k}\Omega=140.5\ \mu\text{A}$；
-- 两路必须使用同批次、同阻值的 1% 电阻，或使用匹配电阻网络；分压比误差、源阻抗 5 kΩ 与 LM393 输入偏置电流的合成影响在首板校准确认。
+- 在 2.81 V 输入下，分压器电流约 $2.81\text{ V}/20.0\text{ k}\Omega=140.5\ \mu\text{A}$；
+- 两个电阻必须使用同批次、同阻值的 1% 电阻，或匹配电阻网络；分压比误差、源阻抗 5 kΩ 与 LM393 输入偏置电流的合成影响在首板校准确认。
 
-`OC_REF` 的源必须能驱动该 20 kΩ 负载；若参考源输出阻抗不可忽略，先在参考侧缓冲，再进入 `R_REF_TOP`，不能把参考源直接当作理想电压源。
+### 2.2 OC_REF 阈值
+
+`OC_REF` 由控制轨 `3V3` 直接分压，不依赖未定义的“外部参考”：
+
+```text
+3V3 ── R_REF_TOP 1.00 kΩ 1% ──┬── OC_REF ──→ LM393DGKR −IN
+                               └── R_REF_BOT 517 Ω 1% ── AGND
+                               └── C_REF 100 nF ── AGND
+```
+
+$$V_{OC\_REF}=3.3\text{ V}\cdot\frac{517\ \Omega}{1.00\text{ k}\Omega+517\ \Omega}=1.125\text{ V}$$
+
+该节点直接接 `LM393 −IN`，不再经过第二级 1/2 衰减。按 `INA240A1` 增益 10、`RDS(on)` 0.1125 mΩ 计算，`OC_SENSE` 相对电流为 $10\times0.1125\text{ m}\Omega=1.125\text{ mV/A}$；经 1/2 衰减后，比较器 `+IN` 相对电流为 **0.5625 mV/A**。因此 `OC_REF` 的 1.125 V 对应约 2000 A。
+
+`OC_REF` 的精度由 `3V3` 和两个 1% 电阻决定，不是精密基准；首板必须实测实际 `3V3`、阈值和动作电流。若后续要求阈值独立于 `3V3`，再增加外部基准，不能把当前分压网络宣称为精密参考。
 
 ## 3. 锁存逻辑
 
