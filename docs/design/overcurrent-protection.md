@@ -41,6 +41,29 @@ OC_LATCH_OK ──→ GPIO42 / MCPWM FAULT0
 
 正常时 `OC_SENSE < OC_REF`，`OC_GOOD=1`；过流时 `OC_GOOD=0`，UOC3 立即撤销 `DRIVER_EN_SAFE`，UOC2A/UOC2B 同时锁存故障。
 
+### 2.1 1/2 衰减网络
+
+“1/2 衰减”是每路两个 `10.0 kΩ 1%` 电阻构成的等值分压器，不是放大器增益，也不是软件系数：
+
+```text
+OC_SENSE ── R_SENSE_TOP 10.0 kΩ 1% ──┬── LM393DGKR +IN
+                                     └── R_SENSE_BOT 10.0 kΩ 1% ── AGND
+
+OC_REF ─── R_REF_TOP 10.0 kΩ 1% ─────┬── LM393DGKR −IN
+                                     └── R_REF_BOT 10.0 kΩ 1% ── AGND
+```
+
+每一路满足：
+
+$$V_{CMP}=V_{IN}\cdot\frac{R_{BOT}}{R_{TOP}+R_{BOT}}=V_{IN}\cdot\frac{10.0\text{ k}\Omega}{10.0\text{ k}\Omega+10.0\text{ k}\Omega}=\frac{V_{IN}}{2}$$
+
+- `OC_SENSE` 为 2.25–2.81 V 时，`LM393 +IN` 为 1.125–1.405 V；
+- `OC_REF` 为 2.25–2.81 V 时，`LM393 −IN` 为 1.125–1.405 V；
+- 在 2.81 V 输入下，每路分压器电流约 $2.81\text{ V}/20.0\text{ k}\Omega=140.5\ \mu\text{A}$；
+- 两路必须使用同批次、同阻值的 1% 电阻，或使用匹配电阻网络；分压比误差、源阻抗 5 kΩ 与 LM393 输入偏置电流的合成影响在首板校准确认。
+
+`OC_REF` 的源必须能驱动该 20 kΩ 负载；若参考源输出阻抗不可忽略，先在参考侧缓冲，再进入 `R_REF_TOP`，不能把参考源直接当作理想电压源。
+
 ## 3. 锁存逻辑
 
 ```text
