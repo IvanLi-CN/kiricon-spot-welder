@@ -12,7 +12,7 @@
 | 必须支持 | **5 V 输入也要能工作**，但充电时间和 gate boost 余量需单独验证 |
 | 保护 | VBUS 保险、反灌/OVP 和 BQ25792 电源路径控制 |
 
-方案 B 中 `FUSB302B10MPX` 只提供 Type-C/PD PHY，PD policy engine 运行在 ESP32-S3；方案 A/C 的 PD 由 CH32M030 `USBPD0` 承担，见 [mcu-a.md](mcu-a.md)。协商、VBUS 确认和充电许可完成前，BQ25792 的充电请求与 TPS2553 辅助通路均保持关闭。
+方案 B 中 `FUSB302B10MPX` 只提供 Type-C/PD PHY，PD policy engine 运行在 ESP32-S3；方案 A/C 的 PD 由 CH32M030 `USBPD0` 承担，见 [mcu-a.md](mcu-a.md)。协商、VBUS 确认和充电许可完成前，BQ25792 的充电请求与 TPS2553 ×3 辅助通路均保持关闭。
 
 
 3V3 控制轨为所有控制板负载共用；各装配方案的电源脚和去耦约束见对应 MCU 文档，统一 3V3 选型见 [ldo.md](../selection/ldo.md)。
@@ -49,7 +49,7 @@ flowchart TB
 
 ## 3. SYS 与储能电容组
 
-BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给 TPS2553 ×3 辅助通路和方案 B 的 `TPS61089RNR` 栅极 boost（点焊时 SYS 跟随电容组 ≥2.5 V），3V3 控制 buck 直接由 VBUS 供电，方案 A/C 的 `VDD8` 由 CH32M030 从 `VHV` 内部 LDO 生成。电容组经主充电路径与 TPS2553 辅助路径达到 5.9 V 工作点。`VREG`、`VBAT_LOWV`、`VSYSMIN` 和充电定时器必须由 MCU 在允许充电前写入并回读确认；`VSYSMIN=2500 mV`，规则是不低于预充阈值并取最小合法值。
+BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给 TPS2553 ×3 辅助通路和方案 B 的 `TPS61089RNR` 栅极 boost（点焊时 SYS 跟随电容组 ≥2.5 V），3V3 控制 buck 直接由 VBUS 供电，方案 A/C 的 `VDD8` 由 CH32M030 从 `VHV` 内部 LDO 生成。电容组经主充电路径与 TPS2553 ×3 辅助路径达到 5.9 V 工作点。`VREG`、`VBAT_LOWV`、`VSYSMIN` 和充电定时器必须由 MCU 在允许充电前写入并回读确认；`VSYSMIN=2500 mV`，规则是不低于预充阈值并取最小合法值。
 
 电容组按 2S、约 825 F、5.9 V 工作点计算，焊接主回路预算仍为：
 
