@@ -9,7 +9,7 @@
 | `CH32M030K8U7` | 功率/控制板 | 电压与电流采样、I²C、焊接状态机、波形、保护联锁、充电控制和 USB-C/PD |
 | `ESP32-C3` | 用户交互板 | 五向摇杆、SPI 屏幕、蜂鸣器、用户设置、状态显示和 UART |
 
-方案 A 由 CH32M030 直接承担方案 B 中 `UCC27624DGN` 与 `FUSB302B` 的功率驱动和 USB-PD PHY 功能，不装配外部栅极驱动器或外部 PD PHY。放电路径不增加外部保护器件：过流检测用 CH32 片上 `ISP1/OPA3 → CMP2`（P=`ISP1` 经 OPA3，N=内部 4-bit DAC），经 `CMP2_BK_EN` 片内触发 `TIM1` 硬件刹车；`PA13` 用作 `CHARGE_REQ` 输出（10 kΩ 下拉）。方案 A 保留 USB（`PB0/PB1`）、UART（`PB5/PB6`）和两线 SDI（`PA2/PA3`），总压经 I²C 读 BQ25792 VBAT。
+方案 A 由 CH32M030 直接承担方案 B 中 `UCC27624DGN` 与 `FUSB302B` 的功率驱动和 USB-PD PHY 功能，不装配外部栅极驱动器或外部 PD PHY。放电路径不增加外部保护器件：过流检测用 CH32 片上 `ISP1/OPA3 → CMP2`（P=`ISP1` 经 OPA3，N=内部 4-bit DAC），由 `CMP2_BK_EN=1` 使能 `CMP2` 输出至 `TIM1` 刹车输入；`PA13` 用作 `CHARGE_REQ` 输出（10 kΩ 下拉）。方案 A 保留 USB（`PB0/PB1`）、UART（`PB5/PB6`）和两线 SDI（`PA2/PA3`），总压经 I²C 读 BQ25792 VBAT。
 
 方案 A 的完整 MCU 职责、UART 和验收标准见 [方案 A MCU 设计](../design/mcu-a.md)，引脚分配见该文档第 3 节和第 4.6 节。
 

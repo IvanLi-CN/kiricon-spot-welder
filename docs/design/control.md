@@ -41,7 +41,7 @@ INA240A1 OUT（功率板） ──┬→ OC_SENSE → TLV3501 → OC_GOOD → SN
 MCU PCB ──板对板──→ 功率 PCB：GPIO39 WELD_PWM、GPIO40 DRIVER_EN_REQ、GPIO41 FAULT_CLEAR_N
 ```
 
-MCPWM fault 用于二级封锁、故障锁存和诊断；`DRIVER_EN_SAFE` 是不依赖 CPU 的主许可。故障发生后只有波形关闭、driver request 撤销且明确人工确认流程才允许发出清除脉冲；若 comparator 仍过流，硬件锁存会保持或重新置位。清除后读取 `OC_FAULT_MON` 确认锁存已释放，固件不得自动继续焊接。
+MCPWM fault 用于二级封锁、故障锁存和诊断；`DRIVER_EN_SAFE` 是不依赖 CPU 的主许可。故障发生后只有波形关闭、driver request 撤销、明确人工确认流程且 comparator 已恢复（`OC_GOOD=1`）时才允许发出清除脉冲；`OC_GOOD=0` 时不得发清除脉冲，交叉 NAND 会在脉冲期间拉高 `FAULT_Q_N`，使 `OC_FAULT_MON` 出现瞬态误释放。清除后读取 `OC_FAULT_MON` 确认锁存已释放，固件不得自动继续焊接。
 
 ## 5. 控制电源
 

@@ -1,6 +1,6 @@
 # 触发与联锁
 
-本文件给出 SAFE/AUTO/FAULT、接触确认、倒计时和保护行为；这些状态行为适用于各装配方案，但外部保护器件、ESP32-S3 GPIO、MCPWM、`UCC27624`、`TLV3501` 和外部 fault latch 的实现与验证项按方案 B 编写。方案 A/C 的 CH32M030 引脚、片上 `CMP2 → CMP2_BK_EN → TIM1` 刹车和 `PA13` `CHARGE_REQ` 见 [mcu-a.md](mcu-a.md)；不得把方案 B 的 GPIO 编号套用到方案 A/C。
+本文件给出 SAFE/AUTO/FAULT、接触确认、倒计时和保护行为；这些状态行为适用于各装配方案，但外部保护器件、ESP32-S3 GPIO、MCPWM、`UCC27624`、`TLV3501` 和外部 fault latch 的实现与验证项按方案 B 编写。方案 A/C 的 CH32M030 引脚、由 `CMP2_BK_EN` 使能的 `CMP2` 输出至 `TIM1` 刹车输入、以及 `PA13` `CHARGE_REQ` 见 [mcu-a.md](mcu-a.md)；不得把方案 B 的 GPIO 编号套用到方案 A/C。
 
 ## 1. 触发方式
 
@@ -79,7 +79,7 @@
 | 条件 | 动作 |
 | --- | --- |
 | 漏极持续高电平 >10 s 且未放电 | 退出 AUTO，撤销请求并点亮状态 LED |
-| 方案 B：外部 `OC_FAULT_MON` 变低；方案 A/C：CH32 `TIM1` 刹车触发 `BIF` | 立即记录 fault 并保持栅极关闭：方案 B 由 MCPWM FAULT0 OST / permit 关闭，方案 A/C 由 `CMP2_BK_EN` 片内触发 `TIM1` 刹车，强制输出低且 `MOE` 清零 |
+| 方案 B：外部 `OC_FAULT_MON` 变低；方案 A/C：CH32 `TIM1` 刹车触发 `BIF` | 立即记录 fault 并保持栅极关闭：方案 B 由 MCPWM FAULT0 OST / permit 关闭，方案 A/C 由 `CMP2_BK_EN` 使能的 `CMP2 → TIM1` 片内刹车强制输出低且 `MOE` 清零 |
 | 低压、过温、充电故障 | 取消当前动作，回到 SAFE |
 
 ## 3. 接触检测原理
@@ -173,15 +173,15 @@ stateDiagram-v2
   CHECK --> SAFE: 高于接触阈值
   CHECK --> AUTO: ADC 低于 0.5 V
   AUTO --> SAFE: 短按 / 30 s 超时 / 低压 / 过温 / 充电故障
-  AUTO --> FAULT: OC_FAULT_MON=0
+  AUTO --> FAULT: 外部/CH32 故障
   AUTO --> DEBOUNCE: 高于接触阈值
   DEBOUNCE --> AUTO: 5 ms 内回落
   DEBOUNCE --> COUNTDOWN: 稳定 5 ms
   COUNTDOWN --> AUTO: 接触断开 / 短按
   COUNTDOWN --> SAFE: 联锁失效
   COUNTDOWN --> FIRING: 3 s 到且联锁通过
-  FIRING --> FAULT: 外部 fault
-  FIRING --> COOLDOWN: MCPWM 波形结束
+  FIRING --> FAULT: 外部/CH32 故障
+  FIRING --> COOLDOWN: 波形结束
   COOLDOWN --> AUTO: 释放 20 ms
   FAULT --> SAFE: 停止请求、故障源恢复、清除/复位 fault
 ```
@@ -253,7 +253,7 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | VBUS 过流 | >5 A | 熔断 | 5 A 慢断保险丝 | **硬件** |
 | MOSFET 短路 | — | 无法检测 | 见 §7.4 | 已知缺口 |
 
-**方案 A/C 的差异**：过流主关断由 CH32 `ISP1 → OPA3 → CMP2 → CMP2_BK_EN` 片内触发 `TIM1` 刹车完成，无外部 `TLV3501`、fault latch、permit 或 `OC_FAULT_MON`；故障状态由 `TIM1` `BIF` 记录并由软件清除，`PA13` 为 `CHARGE_REQ`（不是 GPIO14/GPIO41）；栅极为 CH32 `LO0/LO1` 分组输出，`VDD8` 由内部 LDO 生成，无 UCC27624；总压来自 BQ25792 VBAT，NTC 为 CH32 `PA14/ADC_IN9`，具体见 [mcu-a.md](mcu-a.md) 3.1、3.6、3.8、3.11 节。
+**方案 A/C 的差异**：过流主关断由 CH32 `ISP1 → OPA3 → CMP2` 输出至 `TIM1` 刹车输入、由 `CMP2_BK_EN=1` 使能完成，无外部 `TLV3501`、fault latch、permit 或 `OC_FAULT_MON`；故障状态由 `TIM1` `BIF` 记录并由软件清除，`PA13` 为 `CHARGE_REQ`（不是方案 B 的 GPIO14，GPIO15 为 NC）；栅极为 CH32 `LO0/LO1` 分组输出，`VDD8` 由内部 LDO 生成，无 UCC27624；总压来自 BQ25792 VBAT，NTC 为 CH32 `PA14/ADC_IN9`，具体见 [mcu-a.md](mcu-a.md) 3.1、3.6、3.8、3.11 节。
 
 过流主路径不经过 ADC、CPU、I²C 或 RTOS。方案 B 的 MCPWM `FAULT0` 是二级 OST/force-low 和诊断路径，不能替代 comparator 到 driver permit 的主关断。
 
@@ -340,7 +340,7 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 
 | 项 | 方法 | 判据 |
 | --- | --- | --- |
-| 悬空电平 | 方案 B GPIO5 ADC；方案 A/C PA7 ADC | ADC <0.5 V（漏极约 1.5 V 方案 B、约 1.05 V 方案 A/C；实际悬空漏极约 0 V） |
+| 悬空电平 | 方案 B GPIO5 ADC；方案 A/C PA7 ADC | ADC <0.5 V（对应漏极阈值 <1.5 V 方案 B、<1.05 V 方案 A/C；实际悬空漏极约 0 V） |
 | 接触电平 | 焊针压工件，万用表 | >5.0 V |
 | 默认模式 | 上电后压工件 | 不放电，屏幕显示 SAFE，LED_STATUS 常亮 |
 | 长按进入 | 长按中键 1 s | 屏幕显示 AUTO，LED_STATUS 慢闪 |
@@ -359,7 +359,7 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 | 上电互锁 | 先压住再上电 | 不放电 |
 | 低电压联锁 | 电容放到 3.5 V | 拒绝放电 |
 | 脉宽精度 | 示波器测 GPIO39、gate，10 个设定值 | 误差 <2% 起始目标 |
-| 默认关闭 | ESP32 无电、reset、brownout、下载、GATE UVLO | 所有已装配栅极输出低，permit 低 |
+| 默认关闭（方案 B） | ESP32 无电、reset、brownout、下载、GATE UVLO | 所有已装配栅极输出低，permit 低 |
 | 过温 | 热风加热 NTC | >80 ℃ 拒绝放电 |
 | watchdog | 断点停住状态任务 | 请求撤销且 driver permit 关闭 |
 

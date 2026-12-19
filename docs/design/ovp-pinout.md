@@ -1,6 +1,6 @@
 # 方案 B：过压保护接口
 
-本文中的 ESP32-S3 GPIO/QFN56 映射只适用于方案 B；方案 A/C 的 `CHARGE_REQ` 使用 CH32 `PA13`，其余 MCU 接口和采集职责见 [mcu-a.md](mcu-a.md) §3.11。过压切断硬件链路适用于三套方案。
+本文中的 ESP32-S3 GPIO/QFN56 映射只适用于方案 B；方案 A/C 的 `CHARGE_REQ` 使用 CH32 `PA13`，但当前未给 `CELL1_OV_N`/`CELL2_OV_N` 分配 CH32 状态采集引脚，A/C 只保留硬件许可切断，不能由 MCU 区分单体故障身份；详见 [mcu-a.md](mcu-a.md) §3.11。过压切断硬件链路适用于三套方案。
 
 BW6103、UMW PC817C-S 和 74LVC08APW 的硬件保护职责保持不变。ESP32-S3FH4R2 的系统地报警采集和充电请求现在固定为：
 

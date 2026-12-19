@@ -121,7 +121,7 @@ SN74LVC2G00 FAULT_Q_N = OC_LATCH_OK
 OC_LATCH_OK ────────────────────→ GPIO42 / MCPWM FAULT0
 ```
 
-两门 NAND 的状态定义为 `FAULT_Q = NAND(OC_GOOD, OC_LATCH_OK)`、`OC_LATCH_OK = NAND(FAULT_CLEAR_N, FAULT_Q)`。正常且已清除时 `FAULT_Q=0/OC_LATCH_OK=1`；过流时 `FAULT_Q=1/OC_LATCH_OK=0`；只有 comparator 恢复正常且 `FAULT_CLEAR_N` 产生低脉冲后才恢复许可。若 comparator 仍过流，锁存会在清除脉冲期间保持或重新置位故障。GPIO42 接收锁存后的低有效故障电平，不接 comparator 的窄原始脉冲。
+两门 NAND 的状态定义为 `FAULT_Q = NAND(OC_GOOD, OC_LATCH_OK)`、`OC_LATCH_OK = NAND(FAULT_CLEAR_N, FAULT_Q)`。正常且已清除时 `FAULT_Q=0/OC_LATCH_OK=1`；过流时 `FAULT_Q=1/OC_LATCH_OK=0`；只有 comparator 恢复正常且 `FAULT_CLEAR_N` 产生低脉冲后才恢复许可；`OC_GOOD=0` 时不得发清除脉冲，否则交叉 NAND 在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。GPIO42 接收锁存后的低有效故障电平，不接 comparator 的窄原始脉冲。
 
 ### 3.5 ADC 预算
 
@@ -141,7 +141,7 @@ OC_LATCH_OK ────────────────────→ GPIO
 
 GPIO39 使用 MCPWM 硬件 timer/operator/event 产生单次波形；预焊、间隔和主焊段不得依赖普通任务延时、软件忙等或 GPIO 翻转。GPIO40 只是 `DRIVER_EN_REQ`，真正的 `DRIVER_EN_SAFE` 在功率板由硬件许可逻辑生成。
 
-GPIO42 接收功率板持续有效的 `OC_FAULT_MON`，配置 MCPWM `FAULT0` 作为二级 one-shot/force-low。GPIO41 只有在波形停止、GPIO40 已撤销且 MCPWM 已停止后才允许输出故障清除脉冲；若 comparator 仍过流，硬件锁存会在脉冲期间保持或重新置位故障。脉冲结束后读取 GPIO42 确认故障已释放；若仍为低，不得重试或继续焊接。
+GPIO42 接收功率板持续有效的 `OC_FAULT_MON`，配置 MCPWM `FAULT0` 作为二级 one-shot/force-low。GPIO41 只有在波形停止、GPIO40 已撤销、MCPWM 已停止且确认 `OC_GOOD=1` 后才允许输出故障清除脉冲；`OC_GOOD=0` 时不得清除，否则交叉 NAND 在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。脉冲结束后读取 GPIO42 确认故障已释放；若仍为低，不得重试或继续焊接。
 
 ## 5. I²C、PD 与板间边界
 

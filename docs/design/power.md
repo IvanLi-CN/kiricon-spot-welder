@@ -172,7 +172,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 | MCU、显示与 PD 供电 | 来自 TPS62933DRLR；不经功率母排回流 |
 | 充电器状态 | 点焊时是否暂停充电由实测决定，主充请求可由状态机撤销 |
 | VBUS | 不承担焊接脉冲电流；VBUS 入口走线远离功率回路 |
-| 过流主关断 | 方案 B：comparator→permit→UCC27624 EN；方案 A/C：CH32 `CMP2 → CMP2_BK_EN → TIM1` 刹车；均不依赖控制电源软件任务 |
+| 过流主关断 | 方案 B：comparator→permit→UCC27624 EN；方案 A/C：CH32 `CMP2 → TIM1` 刹车，由 `CMP2_BK_EN=1` 使能；均不依赖控制电源软件任务 |
 
 ## 9. 待验证
 

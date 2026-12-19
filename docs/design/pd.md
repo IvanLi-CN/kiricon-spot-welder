@@ -1,6 +1,6 @@
 # 方案 B：USB Power Delivery 设计
 
-本文只适用于方案 B：`ESP32-S3FH4R2` 位于用户交互板，`FUSB302B10MPX` 位于功率板。方案 A 的 USB-C/PD 实现记录在 [方案 A MCU 设计](mcu-a.md) 中。
+本文只适用于方案 B：`ESP32-S3FH4R2` 位于用户交互板，`FUSB302B10MPX` 位于功率板。方案 A/C 的 USB-C/PD 实现记录在 [方案 A MCU 设计](mcu-a.md) 中。
 
 ## 1. 架构
 
@@ -46,16 +46,17 @@ FUSB302B 的 TX/RX FIFO 由 I²C 访问，`INT_N` 为开漏输出，配置外部
 
 ```text
 FUSB302B + ESP32 PD policy
-             │
-             ├─ VBUS actual check
-             └─ charger configuration
+  ├─ VBUS actual check
+  ├─ charger configuration
+  └─ assert CHARGE_REQ only after checks pass
 
 CELL1_OV_N ─┐
-CELL2_OV_N ─┼─ AND ── CHARGE_OK → TPS2553_EN / BQ25792 CE
-CHARGE_REQ ─┘
+CELL2_OV_N ─┼─ AND(gate 1) → CELLS_OK ─┐
+                                      ├─ AND(gate 2) → CHARGE_OK ─┬─ buffer(gate 3) → TPS2553_EN（高有效）
+CHARGE_REQ ───────────────────────────┘                           └─ buffer(gate 4) → BQ_CE_DRV → 反相级 → BQ25792 CE（低有效）
 ```
 
-PD 协商成功不等于允许充电。只有 VBUS 实测、BQ25792 配置、`CELLS_OK` 和单一 `CHARGE_REQ` 同时有效，才允许 `CHARGE_OK` 置高。FUSB302B 不得绕过现有单体过压硬件切断链路。
+PD 协商成功不等于允许充电。VBUS 实测、BQ25792 配置以及单体/温度检查通过后，固件才置位 `CHARGE_REQ`；硬件再用 `CELLS_OK AND CHARGE_REQ` 生成 `CHARGE_OK`，分别经门 3/4 缓冲成 `TPS2553_EN` 和 `BQ_CE_DRV`，其中 `TPS2553_EN` 高有效，`BQ_CE_DRV` 经反相级驱动低有效 `BQ25792 CE`。`CELL1_OV_N`/`CELL2_OV_N` 不经过固件，直接参与 `CELLS_OK` 的硬件切断。FUSB302B 不得绕过现有单体过压硬件切断链路。
 
 ## 5. 电压档位
 
