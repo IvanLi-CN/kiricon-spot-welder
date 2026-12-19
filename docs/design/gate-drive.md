@@ -144,6 +144,8 @@ UOC3 `SN74LVC1G11DCKR` 单路 3 输入 AND 的连接为：
 DRIVER_EN_SAFE  = DRIVER_EN_REQ AND OC_GOOD AND OC_LATCH_OK
 ```
 
+`OC_GOOD` 只表示当前瞬时没有过流，`OC_LATCH_OK` 只表示历史上没有未清除的过流故障；两者都不表示“固件当前请求焊接”。不能把 `OC_LATCH_OK` 单独接到 `ENA/ENB`：上电时交叉 NAND 可能停在任一稳定态；清除脉冲会自动恢复驱动许可；固件未初始化、处于 SAFE 或 PWM 尚未配置时，锁存器仍可能输出高电平。`DRIVER_EN_REQ` 因此必须是独立的、默认低的显式请求，并与 `OC_GOOD`、`OC_LATCH_OK` 一起经 UOC3 与门生成 `DRIVER_EN_SAFE`。
+
 `DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB。GPIO40 只是请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、状态机确认安全且确认 comparator 已恢复（`OC_GOOD=1`）后，才输出低脉冲清除锁存；`OC_GOOD=0` 时不得发清除脉冲，否则交叉 NAND 在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。脉冲后由 GPIO42 确认锁存已释放；GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
 
 ## 7. 关断瞬态与续流
