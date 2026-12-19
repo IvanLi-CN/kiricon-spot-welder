@@ -1,5 +1,7 @@
 # 外部栅极驱动器选型
 
+本文只适用于方案 B；方案 A/C 不装配 `UCC27624DGN`，栅极驱动见 [mcu-a.md](../design/mcu-a.md) 3.8 节。
+
 ## 1. 选定器件
 
 **选定 `UCC27624DGN` ×2**，每颗双通道低边 MOSFET driver，共四路独立输出，对应 Q1–Q4。器件采用 VSSOP-8 PowerPAD 封装，VDD 由独立 `GATE_VCC = 10 V` 供电。
@@ -82,5 +84,5 @@ UCC27624 的 EN 关断传播延迟、TLV3501 comparator 延迟、latch 延迟、
 
 - [TI UCC27624 Datasheet SLUSE44E](https://www.ti.com/lit/ds/symlink/ucc27624.pdf)
 - [MOSFET 选型](mosfet.md)
-- [ESP32-S3FH4R2 引脚分配](../design/pinout.md)
+- [ESP32-S3FH4R2 引脚分配](../design/mcu-b.md)
 - [栅极驱动设计](../design/gate-drive.md)

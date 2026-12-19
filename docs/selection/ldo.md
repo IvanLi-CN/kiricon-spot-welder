@@ -1,65 +1,57 @@
-# 3V3 regulator 选型
+# 3V3 电源选型
 
-## 1. 选定器件
+本设计的所有装配方案共用同一 3V3 控制轨：统一使用 `TPS62933DRLR` 从 VBUS 同步降压产生，不随 MCU 方案切换，也不存在其他 3V3 器件选型。
 
-**选定 `TPS62162DSG`**，固定 3.3 V、1 A synchronous buck，输入来自 `SYS = 3.75–6.04 V`。它替代旧的 200 mA 级 LDO，并为 ESP32-S3FH4R2 的 Wi-Fi/PSRAM 峰值、显示、FUSB302B、INA240 和逻辑负载提供电流余量。
+## 1. TPS62933DRLR
 
-TI 数据手册（SLVSAM2E）给出的关键参数：输入 3–17 V、固定 3.3 V 版本、最高 1 A 输出、100% duty-cycle mode、2.25 MHz typical switching、Power Good、短路保护和热保护。选用 `DSG` WSON-8 PowerPAD 封装；按数据手册参考设计使用 2.2 µH 电感、输入 10 µF、输出 22 µF（有效电容值需按 DC bias 降额复核）。
+`TPS62933DRLR` 是 TI 3.8–30 V 输入、3 A 连续输出的同步降压转换器，SOT583（DRL）封装，输出 0.8–22 V 可调，内部补偿，500 kHz 或 1.2 MHz 可选。它给控制板的 MCU、显示、PD/模拟前端和逻辑负载提供 3V3 电源。
 
-## 2. 连接
+`TPS62933DRLR` 第 7 脚为 `SS`，没有 PG；第 7 脚按 TPS62933DRLR 数据手册的 SS 引脚要求连接。
 
-| 引脚 | 网络 | 说明 |
-| --- | --- | --- |
-| VIN | `SYS` | 3.75–6.04 V；输入 10 µF + 100 nF |
-| SW | `LDO_SW` | 连接 2.2 µH 电感 |
-| VOS | `3V3` | 远端输出检测，按固定输出版本接法 |
-| EN | `POWER_ENABLE` | 由 VBUS/SYS 允许逻辑控制，高有效 |
-| PG | `POWER_OK` | 开漏输出，4.7 kΩ 上拉至 3V3 |
-| AGND/PGND | 控制地 | 按 TI 推荐布局，PowerPAD 接 AGND/PGND |
-
-`POWER_OK` 送入 74LVC08APW 许可逻辑，作为 `PERMIT` 的第二条件；ESP32 的 `MAIN_REQ`/`AUX_REQ` 不能绕过 `POWER_OK`。
-
-## 3. 负载预算
+### 1.1 3V3 负载预算
 
 | 负载 | 设计电流 |
 | --- | ---: |
-| ESP32-S3FH4R2 active + Wi-Fi/BLE 峰值 | 500 mA budget |
-| LCD logic + backlight control | 100 mA |
-| FUSB302B | 10 mA class |
-| INA240、TLV3501、74LVC、传感器 | 30 mA |
-| 逻辑 LED、蜂鸣器控制、裕量 | 100 mA |
+| 最高负载 MCU active + Wi-Fi/BLE 峰值 | 500 mA budget |
+| 显示逻辑与背光支路 | 100 mA |
+| PD PHY | 10 mA class |
+| 电流采样、比较器、逻辑门、传感器 | 30 mA |
+| 逻辑 LED、蜂鸣器控制和裕量 | 100 mA |
 | **总设计预算** | **740 mA** |
 
-1 A 是 regulator 的额定上限，不等于可以忽略热、布局和瞬态。ESP32 峰值电流必须由近端 bulk capacitor 和低阻 3V3 走线承担，TPS62162 负责平均功率和恢复。
+740 mA 是含 Wi-Fi MCU 的最高负载配置的热、瞬态和布局预算，不是软件可以长期超出的额定值。MCU 峰值由近端 bulk 电容和低阻 3V3 走线承担，`TPS62933DRLR` 负责平均功率与恢复。显示、PD PHY、模拟前端和逻辑门必须分别就地放置 100 nF；MCU 另放低 ESR bulk 电容。所有装配共用该 3V3 轨，首板按实际装配实测总电流和纹波。
 
-## 4. 外围初值
+## 2. 连接和外围初值
 
-| 元件 | 初值 | 约束 |
+| 引脚/元件 | 当前连接或初值 | 约束 |
 | --- | --- | --- |
-| L1 | 2.2 µH | 饱和电流 ≥1.5 A，DCR 尽量低 |
-| CIN | 10 µF + 100 nF | 贴 VIN/PGND |
-| COUT | 22 µF + 100 nF | 贴 VOS/PGND，按有效电容校核 |
-| EN | `POWER_ENABLE` | 10 kΩ 下拉，复位时关闭 |
-| PG | 4.7 kΩ 上拉 | 接 3V3，送硬件许可逻辑 |
+| VIN | `VBUS` | 5/9/12 V；输入至少 10 µF + 100 nF |
+| SW | `3V3_SW` | 连接 2.2 µH 电感（1.2 MHz 档），短而紧凑 |
+| FB | `3V3_FB` | 外部分压 `Rtop=31.6 kΩ`、`Rbottom=10 kΩ`，名义 3.328 V |
+| RT | `GND` | 1.2 MHz 开关频率；悬空为 500 kHz |
+| EN | 悬空 | TPS62933DRLR EN 内部上拉，悬空即使能；不使用 `POWER_ENABLE` |
+| 型号 | `TPS62933DRLR`（无 PG） | 第 7 脚按 TPS62933DRLR 数据手册的 SS 要求处理 |
+| BOOT | `3V3_BST` | 100 nF 到 SW |
+| L1 | 2.2 µH 起始值 | 饱和电流 ≥4 A，DCR 尽量低 |
+| CIN | 10 µF + 100 nF | 贴 VIN/GND |
+| COUT | 22 µF + 100 nF | 贴 OUT/GND，按 DC bias 核对有效电容 |
+| 封装 | SOT583 (DRL) | 无 PowerPAD；按 TI layout 保持 SW 短、远离 ADC/PD/RF 回流 |
 
-`TPS62162` 的 `DSG` 暴露焊盘必须按 TI layout 连接地平面；SW 节点远离 ADC、FUSB CC 和 RF 天线回流。
+3V3 掉电、VBUS 消失或 brownout 时，外部栅极驱动器、充电许可和焊接请求都必须保持关闭；不得依赖软件在掉电前撤销请求。
 
-## 5. 供电边界
-
-ESP32 3V3、FUSB302B、显示逻辑、INA240、TLV3501 和 74LVC 使用 `3V3_CTRL`；UCC27624 使用独立 `GATE_VCC = 10 V`。两个电源不能混用。`POWER_OK` 无效、VBUS 消失、TPS62162 EN 关闭或 3V3 brownout 时，外部 driver 和充电许可都必须保持关闭。
-
-## 6. 验收
+## 3. 验收
 
 | 项 | 方法 | 判据 |
 | --- | --- | --- |
-| 负载瞬态 | Wi-Fi 发射、刷屏、PD、ADC、背光并行 | ESP32 不 brownout |
-| 输出纹波 | 3V3 负载阶跃和焊接功率干扰 | 在 ADC/RF 预算内 |
-| 热 | SYS=6.04 V、740 mA budget 连续运行 | 不进入热保护 |
-| PG/EN | 上电、VBUS 拔出、brownout | `POWER_OK=0`，driver/充电关闭 |
-| ADC 噪声 | Wi-Fi 关闭、接收、发射 | 电流测量不误判 |
+| 3V3 负载与纹波 | 最高负载配置下同时运行 MCU、显示、PD、ADC 和背光 | 实测总电流在 740 mA budget 内，纹波满足 ADC/逻辑预算 |
+| 3V3 负载瞬态 | MCU 峰值、刷屏、PD 和背光阶跃 | 不 brownout，输出电压恢复 |
+| 3V3 热 | VBUS 最高 12 V、最大工作负载连续运行 | TPS62933DRLR 不进入热保护，输出稳定 |
+| 上电与掉电 | 上电、VBUS 拔出、brownout | 3V3 失电时驱动器/充电保持关闭，无意外开启 |
+| reset 与启动 | 各路负载依次启动 | MCU 和显示不误复位 |
 
-## 7. 官方依据
+## 4. 依据
 
-- [TI TPS62162 Datasheet SLVSAM2E](https://www.ti.com/lit/ds/symlink/tps62162.pdf)
-- [ESP32-S3FH4R2 引脚分配](../design/pinout.md)
-- [电源架构](../design/power.md)
+- [TI TPS62933DRLR Datasheet SLUSEA4D](https://www.ti.com/lit/ds/symlink/tps62933.pdf)
+- [供电架构](../design/power.md)
+- [方案 A MCU 设计](../design/mcu-a.md)
+- [方案 B MCU 设计](../design/mcu-b.md)

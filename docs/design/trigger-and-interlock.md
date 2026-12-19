@@ -1,5 +1,7 @@
 # 触发与联锁
 
+本文件给出 SAFE/AUTO/FAULT、接触确认、倒计时和保护行为；这些状态行为适用于各装配方案，但外部保护器件、ESP32-S3 GPIO、MCPWM、`UCC27624`、`TLV3501` 和外部 fault latch 的实现与验证项按方案 B 编写。方案 A/C 的 CH32M030 引脚、由 `CMP2_BK_EN` 使能的 `CMP2` 输出至 `TIM1` 刹车输入、以及 `PA13` `CHARGE_REQ` 见 [mcu-a.md](mcu-a.md)；不得把方案 B 的 GPIO 编号套用到方案 A/C。
+
 ## 1. 触发方式
 
 **接触检测 + 倒计时提示 + 延迟放电。** 焊针接触工件后，系统确认接触稳定，进入倒计时并发出提示音，倒计时结束才放电。
@@ -15,16 +17,16 @@
 
 | 模式 | 行为 | 指示 |
 | --- | --- | --- |
-| **SAFE（默认）** | 接触检测运行，但不放电 | GPIO47 绿灯常亮 |
-| **AUTO** | 接触 → 倒计时 → 放电 | GPIO47 绿灯慢闪（1 Hz） |
-| **FAULT** | 外部 fault latch 或联锁不满足 | GPIO48 红灯快闪，driver permit 关闭 |
+| **SAFE（默认）** | 接触检测运行，但不放电 | 屏幕显示 SAFE；LED_STATUS 常亮 |
+| **AUTO** | 接触 → 倒计时 → 放电 | 屏幕显示 AUTO；LED_STATUS 慢闪（1 Hz） |
+| **FAULT** | 外部 fault latch 或联锁不满足 | 屏幕显示 FAULT；LED_STATUS 快闪（4 Hz），driver permit 关闭 |
 
 ### 2.1 进入与退出
 
 | 动作 | 结果 |
 | --- | --- |
-| 长按 GPIO16 按键 ≥1 s | 先检查输出，未短接才进入 AUTO |
-| 短按按键 | 退出 AUTO，撤销 `DRIVER_EN_REQ` |
+| 长按五向摇杆中键 GPIO47 ≥1 s | 先检查输出，未短接才进入 AUTO |
+| 短按五向摇杆中键 | 退出 AUTO，撤销 `DRIVER_EN_REQ` |
 | 30 s 无放电 | 自动退出 AUTO |
 | 过压、过温、充电故障或外部 fault | 强制退出 AUTO，回到 SAFE/FAULT |
 | 掉电、brownout、下载或 watchdog reset | 外部 permit 默认关闭，重新进入 SAFE |
@@ -41,32 +43,32 @@
 
 **长按 1 s 而不是短按**，是为了避免误碰进入 AUTO。进入 AUTO 前必须先通过输出短接检查。
 
-### 2.3 按键与指示
+### 2.3 摇杆中键与指示
 
 | 项 | 规格 |
 | --- | --- |
-| 按键 | GPIO16 / QFN56 pin 22，低有效；外部 10 kΩ 上拉到 3V3 |
+| 中键 | GPIO47 / QFN56 pin 37，低有效；外部 10 kΩ 上拉到 3V3 |
 | 去抖 | 固件 20 ms |
 | 长按判定 | 连续按下 ≥1 s |
-| 绿灯 | GPIO47 / pin 37；SAFE 常亮，AUTO 慢闪（1 Hz） |
-| 红灯 | GPIO48 / pin 36；充能中常亮，充满灭，故障快闪 4 Hz |
+| 状态 LED | GPIO48 / pin 36；SAFE 常亮，AUTO 慢闪（1 Hz），故障快闪 4 Hz |
+| 屏幕 | 显示当前模式、倒计时、充能和故障来源 |
 | 蜂鸣器 | GPIO21 / pin 27，经外部晶体管驱动；复位默认关闭 |
 
 ### 2.4 进入 AUTO 前的短接检查
 
 **进入 AUTO 前必须先确认输出两端未短接。** 短接时绝对不允许进入。
 
-| 漏极电压 | 判断 | 结果 |
+| 检测电平（ADC 折算） | 判断 | 结果 |
 | --- | --- | --- |
-| <0.5 V | 焊针悬空 | 允许进入 AUTO |
-| >3.0 V | 焊针互碰或被金属短接 | **拒绝，停留 SAFE 并报错** |
+| <0.5 V（漏极约 1.05 V 方案 A/C，约 1.5 V 方案 B） | 焊针悬空 | 允许进入 AUTO |
+| >1.0 V（漏极约 2.1 V 方案 A/C，约 3.0 V 方案 B） | 焊针互碰或被金属短接 | **拒绝，停留 SAFE 并报错** |
 
 拒绝时：
 
 | 项 | 行为 |
 | --- | --- |
 | 模式 | 停留在 SAFE，撤销 `DRIVER_EN_REQ` |
-| 红灯 | GPIO48 点亮/快闪 |
+| 状态 LED | GPIO48 点亮/快闪，屏幕显示故障 |
 | 蜂鸣器 | 5 Hz 急促短鸣 1 s |
 | 解除 | 分开焊针后重新长按 |
 
@@ -76,8 +78,8 @@
 
 | 条件 | 动作 |
 | --- | --- |
-| 漏极持续高电平 >10 s 且未放电 | 退出 AUTO，撤销请求并点亮红灯 |
-| 外部 `OC_FAULT_MON` 变低 | 立即记录 fault，MCPWM FAULT0 OST，permit 保持关闭 |
+| 漏极持续高电平 >10 s 且未放电 | 退出 AUTO，撤销请求并点亮状态 LED |
+| 方案 B：外部 `OC_FAULT_MON` 变低；方案 A/C：CH32 `TIM1` 刹车触发 `BIF` | 立即记录 fault 并保持栅极关闭：方案 B 由 MCPWM FAULT0 OST / permit 关闭，方案 A/C 由 `CMP2_BK_EN` 使能的 `CMP2 → TIM1` 片内刹车强制输出低且 `MOE` 清零 |
 | 低压、过温、充电故障 | 取消当前动作，回到 SAFE |
 
 ## 3. 接触检测原理
@@ -112,12 +114,12 @@
 | 项 | 值 | 依据 |
 | --- | --- | --- |
 | `R_sense` | 100 kΩ / 0.25 W | 5.9 V 时 59 µA，功耗约 0.35 mW |
-| 分压 | 200 kΩ + 100 kΩ | 5.9 V → 1.97 V，适配 3.3 V ADC |
-| 检测阈值 | 1.0 V（对应漏极约 3.0 V） | 接触与悬空之间留足裕量 |
-| 检测方式 | GPIO5 / ADC1_CH4，低速轮询 | 不占 GPIO1 高速 DMA |
+| 分压 | 方案 B：200 kΩ + 100 kΩ；方案 A/C：47 kΩ / 43 kΩ | 5.9 V → 1.97 V（方案 B）；检测阈值 1.0 V 对应漏极约 3.0 V（方案 B）或约 2.1 V（方案 A/C） |
+| 检测阈值 | ADC 1.0 V（方案 B：200 kΩ/100 kΩ，漏极约 3.0 V；方案 A/C：47 kΩ/43 kΩ，漏极约 2.1 V） | 接触与悬空之间留足裕量 |
+| 检测方式 | 方案 B：GPIO5 / ADC1_CH4 低速轮询；方案 A/C：CH32 `PA7 / ADC_IN2` | 不占高速电流采样通道 |
 | 轮询周期 | 1 ms | 去抖需 5 ms，1 kHz 采样足够 |
 
-GPIO5 是当前冻结的 `CONTACT_SENSE`；不得恢复旧 MCU 的 ADC 通道或 pin 号。接触检测是毫秒级状态机输入，不是过流保护路径。
+方案 B 的 `GPIO5` 是冻结的 `CONTACT_SENSE`；方案 A/C 使用 CH32 `PA7/ADC_IN2`，见 [mcu-a.md](mcu-a.md) 3.7 节。不得恢复旧 MCU 的 ADC 通道或引脚号。接触检测是毫秒级状态机输入，不是过流保护路径。
 
 ### 3.3 响应时间
 
@@ -158,7 +160,7 @@ GPIO5 是当前冻结的 `CONTACT_SENSE`；不得恢复旧 MCU 的 ADC 通道或
 | --- | --- |
 | 接触保持 | 继续倒计时 |
 | 接触断开 | **立即取消**，退回 AUTO，蜂鸣器停 |
-| 短按按键 | 取消，退回 SAFE |
+| 短按中键 | 取消，退回 SAFE |
 | 过压/过温/低压/外部 fault | 取消，退回 SAFE 或 FAULT |
 | 倒计时结束 | 再次检查联锁，置位请求并启动 MCPWM |
 
@@ -168,20 +170,20 @@ GPIO5 是当前冻结的 `CONTACT_SENSE`；不得恢复旧 MCU 的 ADC 通道或
 stateDiagram-v2
   [*] --> SAFE
   SAFE --> CHECK: 长按 1 s
-  CHECK --> SAFE: 漏极高于 3.0 V
-  CHECK --> AUTO: 漏极低于 0.5 V
+  CHECK --> SAFE: 高于接触阈值
+  CHECK --> AUTO: ADC 低于 0.5 V
   AUTO --> SAFE: 短按 / 30 s 超时 / 低压 / 过温 / 充电故障
-  AUTO --> FAULT: OC_FAULT_MON=0
-  AUTO --> DEBOUNCE: 漏极高于 3.0 V
+  AUTO --> FAULT: 外部/CH32 故障
+  AUTO --> DEBOUNCE: 高于接触阈值
   DEBOUNCE --> AUTO: 5 ms 内回落
   DEBOUNCE --> COUNTDOWN: 稳定 5 ms
   COUNTDOWN --> AUTO: 接触断开 / 短按
   COUNTDOWN --> SAFE: 联锁失效
   COUNTDOWN --> FIRING: 3 s 到且联锁通过
-  FIRING --> FAULT: 外部 fault
-  FIRING --> COOLDOWN: MCPWM 波形结束
+  FIRING --> FAULT: 外部/CH32 故障
+  FIRING --> COOLDOWN: 波形结束
   COOLDOWN --> AUTO: 释放 20 ms
-  FAULT --> SAFE: 停止请求、comparator 恢复、GPIO41 清除脉冲
+  FAULT --> SAFE: 停止请求、故障源恢复、清除/复位 fault
 ```
 
 | 状态 | 动作 | 蜂鸣器 |
@@ -191,9 +193,9 @@ stateDiagram-v2
 | AUTO | 等待接触，30 s 计时运行 | 静音 |
 | DEBOUNCE | 确认接触稳定 | 静音 |
 | COUNTDOWN | 3 s 倒计时 | GPIO21 1 Hz 短鸣 |
-| FIRING | MCPWM 输出预焊/间隔/主焊 | 200 ms 长鸣 |
+| FIRING | 方案 B：MCPWM；方案 A/C：CH32 TIM1 输出预焊/间隔/主焊波形 | 200 ms 长鸣 |
 | COOLDOWN | 等待焊针离开 | 静音 |
-| FAULT | 外部 latch 保持关闭，等待确认 | 红灯快闪 |
+| FAULT | 硬件刹车/锁存保持关闭，等待清除和确认 | 状态 LED 快闪 |
 
 COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只持续几十毫秒，漏极高则直接回 SAFE 并报错。
 
@@ -235,23 +237,27 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 
 ### 7.1 总表
 
-| 保护 | 触发条件 | 动作 | 实现 | 层级 |
+| 保护 | 触发条件 | 动作 | 方案 B 实现（A/C 见下） | 层级 |
 | --- | --- | --- | --- | --- |
 | 单体过压 | 单体 >3.05 V | 停充 | BW6103 → 报警转换 → 74LVC08APW → CE/EN | **硬件** |
-| 总压过低 | <4.0 V | 禁焊 | GPIO2/ADC1 慢速检测 | 固件联锁 |
+| 总压过低 | <4.0 V | 禁焊 | 方案 B：GPIO2/ADC1 慢速检测；方案 A/C：BQ25792 VBAT | 固件联锁 |
 | 过流 | >OC_REF（暂按 2000–2500 A） | 直接撤销 driver permit | TLV3501 → SN74LVC2G08 → UCC27624 EN | **硬件** |
 | 过流锁存 | comparator 触发 | 保持 driver 关闭 | SN74LVC2G00；GPIO42/MCPWM FAULT0 | **硬件** |
-| 过温 | >80 ℃ | 禁焊 | NTC + GPIO6/ADC1_CH5 | 固件 |
-| 充电故障 | BQ25792/PD fault | 禁焊 + 停充 | I²C、GPIO14/15 请求撤销、硬件许可 | 混合 |
+| 过温 | >80 ℃ | 禁焊 | NTC：方案 B GPIO6/ADC1_CH5；方案 A/C CH32 PA14/ADC_IN9 | 固件 |
+| 充电故障 | BQ25792/PD fault | 禁焊 + 停充 | I²C、`CHARGE_REQ` 撤销（B GPIO14；A/C PA13）、硬件许可 | 混合 |
 | 固件跑飞 | 看门狗超时 | 复位，外部 permit 下拉 | ESP32 watchdog + UCC27624 EN 下拉 | 硬件默认态 |
 | 栅极失能 | GPIO40 低或 3V3/GATE UVLO | 关闭 | `DRIVER_EN_SAFE` + UCC27624 UVLO | **硬件** |
 | AUTO 超时 | 30 s 无放电 | 退回 SAFE | 固件 | 固件 |
 | 上电互锁 | 上电即接触 | 不放电 | SAFE/CHECK 状态 + 外部请求下拉 | 固件+硬件 |
-| 输出短接 | 进入 AUTO 时漏极 >3 V | 拒绝进入，红灯 | GPIO5/ADC1 接触检测 | 固件 |
+| 输出短接 | 进入 AUTO 时高于接触阈值（ADC 1.0 V） | 拒绝进入，状态 LED 亮 | 接触检测：方案 B GPIO5/ADC1；方案 A/C CH32 PA7/ADC_IN2 | 固件 |
 | VBUS 过流 | >5 A | 熔断 | 5 A 慢断保险丝 | **硬件** |
 | MOSFET 短路 | — | 无法检测 | 见 §7.4 | 已知缺口 |
 
-过流主路径不经过 ADC、CPU、I²C 或 RTOS。MCPWM `FAULT0` 是二级 OST/force-low 和诊断路径，不能替代 comparator 到 driver permit 的主关断。
+**方案 A/C 的差异**：过流主关断由 CH32 `ISP1 → OPA3 → CMP2` 输出至 `TIM1` 刹车输入、由 `CMP2_BK_EN=1` 使能完成，无外部 `TLV3501`、fault latch、permit 或 `OC_FAULT_MON`；故障状态由 `TIM1` `BIF` 记录并由软件清除，`PA13` 为 `CHARGE_REQ`（不是方案 B 的 GPIO14，GPIO15 为 NC）；栅极为 CH32 `LO0/LO1` 分组输出，`VDD8` 由内部 LDO 生成，无 UCC27624；总压来自 BQ25792 VBAT，NTC 为 CH32 `PA14/ADC_IN9`，具体见 [mcu-a.md](mcu-a.md) 3.1、3.6、3.8、3.11 节。
+
+过流主路径不经过 ADC、CPU、I²C 或 RTOS。方案 B 的 MCPWM `FAULT0` 是二级 OST/force-low 和诊断路径，不能替代 comparator 到 driver permit 的主关断。
+
+> 第 7.2–7.6 节、第 9 节和第 10 节按方案 B 的 ESP32-S3、MCPWM、`UCC27624DGN` 和外部 comparator/latch/permit 实现编写；方案 A/C 的对应硬件和端口差异见本节说明及 [mcu-a.md](mcu-a.md) 3.8、3.11 节。
 
 ### 7.2 卡死脉冲
 
@@ -314,7 +320,7 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 
 ## 8. 与充电的关系
 
-接触检测电流只有约 59 µA，对充电无明显影响。充电器在点焊瞬间可能看到约毫伏级的电压塌陷，BQ25792 控制环是否需要暂停由实测决定；在焊接状态机中可以撤销 GPIO14/15 请求，但不能用软件暂停代替单体报警硬件切断。
+接触检测电流只有约 59 µA，对充电无明显影响。充电器在点焊瞬间可能看到约毫伏级的电压塌陷，BQ25792 控制环是否需要暂停由实测决定；在焊接状态机中可以撤销 `CHARGE_REQ`（方案 B GPIO14；方案 A/C PA13），但不能用软件暂停代替单体报警硬件切断。
 
 ## 9. 布局要求
 
@@ -325,7 +331,7 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 | 检测走线与功率走线分开 | 保持四线检测原则 |
 | 分压后加 100 nF 滤波 | 抑制开关噪声 |
 | comparator 输入串 1 kΩ | 限流并隔离输入尖峰 |
-| GPIO16 按键与 GPIO47/48 LED 远离功率区 | 防止误触与干扰 |
+| GPIO47 中键与 GPIO48 状态 LED 远离功率区 | 防止误触与干扰 |
 | GPIO21 蜂鸣器走线远离电流采样 | 减少开关噪声耦合 |
 | GPIO42 fault 线短、连续、带上拉 | 保证 MCPWM FAULT0 读到锁存电平 |
 | GPIO40 permit 线直接到硬件逻辑 | 不经任务或显示连接器 |
@@ -334,14 +340,14 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 
 | 项 | 方法 | 判据 |
 | --- | --- | --- |
-| 悬空电平 | 万用表测漏极 | <0.5 V |
+| 悬空电平 | 方案 B GPIO5 ADC；方案 A/C PA7 ADC | ADC <0.5 V（对应漏极阈值 <1.5 V 方案 B、<1.05 V 方案 A/C；实际悬空漏极约 0 V） |
 | 接触电平 | 焊针压工件，万用表 | >5.0 V |
-| 默认模式 | 上电后压工件 | 不放电，GPIO47 绿灯亮 |
-| 长按进入 | 长按 1 s | 绿灯转慢闪 |
-| 短接拒绝 | 两针互碰后长按 | GPIO48 红灯，不进入 AUTO |
-| 悬空允许 | 两针分开长按 | 绿灯转慢闪 |
-| AUTO 期间短接 | 进入 AUTO 后再短接 | 10 s 内退出，红灯 |
-| 短按退出 | 短按 | 绿灯常亮，driver 请求低 |
+| 默认模式 | 上电后压工件 | 不放电，屏幕显示 SAFE，LED_STATUS 常亮 |
+| 长按进入 | 长按中键 1 s | 屏幕显示 AUTO，LED_STATUS 慢闪 |
+| 短接拒绝 | 两针互碰后长按中键 | LED_STATUS 亮，屏幕显示故障，不进入 AUTO |
+| 悬空允许 | 两针分开长按中键 | 屏幕显示 AUTO，LED_STATUS 慢闪 |
+| AUTO 期间短接 | 进入 AUTO 后再短接 | 10 s 内退出，屏幕显示故障，LED_STATUS 亮 |
+| 短按退出 | 短按中键 | 屏幕显示 SAFE，LED_STATUS 常亮，driver 请求低 |
 | 30 s 超时 | 进入 AUTO 后静置 | 30±2 s 后回 SAFE |
 | 去抖 | 示波器看 GPIO5/状态机 | 无误触发 |
 | 倒计时 | 秒表测接触到放电 | 3±0.2 s |
@@ -353,7 +359,7 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 | 上电互锁 | 先压住再上电 | 不放电 |
 | 低电压联锁 | 电容放到 3.5 V | 拒绝放电 |
 | 脉宽精度 | 示波器测 GPIO39、gate，10 个设定值 | 误差 <2% 起始目标 |
-| 默认关闭 | ESP32 无电、reset、brownout、下载、GATE UVLO | 四路 gate 低，permit 低 |
+| 默认关闭（方案 B） | ESP32 无电、reset、brownout、下载、GATE UVLO | 所有已装配栅极输出低，permit 低 |
 | 过温 | 热风加热 NTC | >80 ℃ 拒绝放电 |
 | watchdog | 断点停住状态任务 | 请求撤销且 driver permit 关闭 |
 

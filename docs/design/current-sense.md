@@ -1,5 +1,7 @@
 # 电流采样与自校准
 
+本文的 INA240 功率侧采样为共用设计基线；本文中的硬件过流保护拓扑（`TLV3501`、锁存、permit、`UCC27624`）以及 ESP32-S3 GPIO、ADC 与板间 MCU 信号映射只适用于方案 B。方案 A 的采样控制器与片上 `CMP2 → TIM1` 过流刹车见 [mcu-a.md](mcu-a.md)。
+
 ## 1. 为什么需要
 
 当前设计是开环：固定脉宽，不测电流。由此产生三个问题。
@@ -65,7 +67,7 @@ MCU PCB → 板对板 → 功率 PCB：GPIO39 WELD_PWM、GPIO40 DRIVER_EN_REQ、
 
 功率 PCB 放置 INA240A1、输入分压/滤波、TLV3501、OC_REF、SR latch、permit logic 和 UCC27624；过流主关断在功率板本地闭环。板对板连接器传输的只是放大后的电流信号、锁存状态、逻辑控制和控制电源/地，不承载原始开关节点或 INA240 输入。
 
-固定 MCU 信号映射以 [pinout.md](pinout.md) 为准：`ISENSE_AMP` → ESP32 GPIO1/ADC1_CH0（100 kSPS DMA），`OC_FAULT_MON` → GPIO42/MCPWM FAULT0，`CONTACT_SENSE` → GPIO5/ADC1_CH4，`WELD_PWM` → GPIO39，`DRIVER_EN_REQ` → GPIO40，`FAULT_CLEAR_N` → GPIO41。其他模拟测点仅在传感器与 MCU 不在同一块 PCB 时跨板传输；应在板对板连接器 pin table 中显式列出实际跨板网络，不要默认为本地信号。
+固定 MCU 信号映射以 [mcu-b.md](mcu-b.md) 为准：`ISENSE_AMP` → ESP32 GPIO1/ADC1_CH0（100 kSPS DMA），`OC_FAULT_MON` → GPIO42/MCPWM FAULT0，`CONTACT_SENSE` → GPIO5/ADC1_CH4，`WELD_PWM` → GPIO39，`DRIVER_EN_REQ` → GPIO40，`FAULT_CLEAR_N` → GPIO41。其他模拟测点仅在传感器与 MCU 不在同一块 PCB 时跨板传输；应在板对板连接器 pin table 中显式列出实际跨板网络，不要默认为本地信号。
 
 测量对象是 **4 只 MOSFET 并联后的 $V_{DS}$**，用已知的 $R_{DS(on)}$ 反推电流：
 

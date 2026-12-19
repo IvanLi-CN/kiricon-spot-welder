@@ -44,7 +44,7 @@ OC_LATCH_OK = NOT(FAULT_Q)
 | 清除：`FAULT_CLEAR_N=0` 且 `OC_GOOD=1` | 0 | 1 | 恢复允许请求控制 |
 | 过流持续时清除 | 1 | 0 | 仍然关闭 |
 
-原理图必须按 NAND 真值表标注 `/Q`、`Q`，并在 ERC/仿真中验证上电状态。清除条件还要求固件确认 comparator 已恢复、WELD_PWM 为低、DRIVER_EN_REQ 为低；不能在 driver 仍请求导通时释放 latch。
+原理图必须按 NAND 真值表标注 `/Q`、`Q`，并在 ERC/仿真中验证上电状态。清除条件要求 `WELD_PWM` 为低、`DRIVER_EN_REQ` 为低，并先确认 comparator 已恢复、`OC_GOOD=1` 后再发 `FAULT_CLEAR_N` 脉冲；`OC_GOOD=0` 时不得发清除脉冲，否则交叉 NAND 会在脉冲期间拉高 `FAULT_Q_N`，使 `OC_FAULT_MON` 出现瞬态误释放而过流并未解除。脉冲后确认 `OC_FAULT_MON` 已释放；不能在 driver 仍请求导通时释放 latch。
 
 ## 4. 许可逻辑
 
@@ -84,4 +84,4 @@ OC_GOOD + FAULT_CLEAR_N → SN74LVC2G00 latch ─┘
 - [TI TLV3501 Datasheet SBOS321E](https://www.ti.com/lit/ds/symlink/tlv3501.pdf)
 - [TI SN74LVC2G00 Datasheet SCES193N](https://www.ti.com/lit/ds/symlink/sn74lvc2g00.pdf)
 - [TI SN74LVC2G08 Datasheet](https://www.ti.com/lit/ds/symlink/sn74lvc2g08.pdf)
-- [ESP32-S3FH4R2 引脚分配](../design/pinout.md)
+- [ESP32-S3FH4R2 引脚分配](../design/mcu-b.md)

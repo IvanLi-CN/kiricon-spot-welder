@@ -1,6 +1,6 @@
 # 显示设计
 
-本文覆盖 1.47 英寸 172×320 IPS 屏的接口、ESP32-S3 GPIO 分配、背光供电、刷新性能与显存约束。完整封装脚分配见 [pinout.md](pinout.md)，3V3 轨见 [power.md](power.md) 与 [selection/ldo.md](../selection/ldo.md)。
+本文覆盖 1.47 英寸 172×320 IPS 屏的接口、方案 B 的 ESP32-S3 GPIO 分配、背光供电、刷新性能与显存约束。方案 A 的 ESP32-C3 引脚见 [mcu-a.md](mcu-a.md)，背光采用物理限流，不占 PWM GPIO；方案 B 的完整封装脚分配见 [mcu-b.md](mcu-b.md)。
 
 ## 1. 模块规格
 
@@ -61,7 +61,7 @@ FPC 12 pin 定义如下：
 | 背光 PWM | GPIO38 / pin 43 | LEDC/PWM | 背光 MOS gate 外部下拉 |
 | 屏 MISO | 不分配 | — | 屏不读回 |
 
-显示信号与功率回路分区并保持短、时钟/数据走线相近；GPIO33–38 的封装脚号和全部未用脚策略以 [pinout.md](pinout.md) 为准。
+显示信号与功率回路分区并保持短、时钟/数据走线相近；GPIO33–38 的封装脚号和全部未用脚策略以 [mcu-b.md](mcu-b.md) 为准。
 
 ## 4. 背光：3V3 直驱 + 低边 MOSFET
 
@@ -152,7 +152,7 @@ $$I_{LED}=\frac{V_{sense}}{R_{BL}}\quad\Rightarrow\quad 1\ \text{LSB}\approx\fra
 
 ### 4.6 对 3V3 轨的影响
 
-背光为 20 kHz、峰值约 88.7 mA 的脉冲负载；LEDA 旁放置 1 µF X7R，3V3_CTRL 由 TPS62162 的输出电容与控制环承担负载瞬态。采样窗口取整数个 PWM 周期以减少背光纹波进入 ADC；ESP32、INA240 和 FUSB302B 各自就地去耦。
+背光为 20 kHz、峰值约 88.7 mA 的脉冲负载；LEDA 旁放置 1 µF X7R，3V3_CTRL 的输出电容与控制环承担负载瞬态，统一 3V3 设计见 [power.md](power.md)。采样窗口取整数个 PWM 周期以减少背光纹波进入 ADC；ESP32、INA240 和 FUSB302B 各自就地去耦。
 
 ### 4.7 轨内负载
 

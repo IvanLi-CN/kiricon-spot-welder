@@ -1,6 +1,8 @@
 # 总体设计
 
-## 1. 系统架构
+## 1. 方案 B 系统架构
+
+本设计保留方案 A、B、C 三套装配方案。下图展示方案 B 的 MCU、PD 和功率控制连接；方案 A 的 MCU、UART、USB-C/PD 和片上过流刹车见 [方案 A MCU 设计](mcu-a.md)，方案 C 使用 CH32M030 加 I²C OLED 并复用方案 A 的 CH32M030 功率/控制部分。三套方案共用点焊功率级、储能、均衡和单体过压硬件保护；放电路径的过流保护实现按方案区分。
 
 ```mermaid
 flowchart LR
@@ -21,7 +23,7 @@ flowchart LR
   OVP -->|CE 切断| CHG
 ```
 
-电源树与各轨电压见 [power.md](power.md)，PD 协议与联锁见 [pd.md](pd.md)。
+电源树与各轨电压见 [power.md](power.md)（3V3 共用，栅极电源按方案区分）；方案 B 的 PD 协议与联锁见 [pd.md](pd.md)，方案 A/C 的 PD 实现见 [mcu-a.md](mcu-a.md)。
 
 ## 2. 能量预算
 
@@ -87,7 +89,7 @@ flowchart LR
 | 充电 | [charging.md](charging.md) |
 | 均衡与过压保护 | [balancing-and-ovp.md](balancing-and-ovp.md) |
 | 控制与脉冲 | [control.md](control.md) |
-| USB PD | [pd.md](pd.md) |
+| USB PD | 方案 B：[pd.md](pd.md)；方案 A/C：[mcu-a.md](mcu-a.md) |
 | 显示：SPI 引脚、背光、刷新 | [display.md](display.md) |
 | 栅极驱动、续流 | [gate-drive.md](gate-drive.md) |
 | 电流采样与自校准 | [current-sense.md](current-sense.md) |

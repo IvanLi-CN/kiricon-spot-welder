@@ -1,6 +1,6 @@
 # 待验证项
 
-本文件只保留尚未通过实测或计算验收的事项；主控 GPIO、外部 driver、过流链路、电源器件型号和关键接口已在 [pinout.md](../design/pinout.md)、各设计文档及选型文档中锁定。每项验证完成后，应把结论并入对应设计文档，并删除或关闭本项。
+本文件只保留尚未通过实测或计算验收的事项；方案 B 的 GPIO、外部 driver、过流链路和关键接口已在 [mcu-b.md](../design/mcu-b.md) 锁定；电源器件型号与各轨预算以 [power.md](../design/power.md) 和 `selection/` 为准。方案 A 的接口和引脚已在 [mcu-a.md](../design/mcu-a.md) 锁定。每项验证完成后，应把结论并入对应设计文档，并删除或关闭本项。
 
 ## 1. 焊接工艺
 
@@ -38,7 +38,7 @@
 | --- | --- | --- | --- |
 | FH4R2 pin table | QFN56 GPIO 与封装脚已冻结 | 原理图 ERC、封装库逐脚核对 | 原理图/PCB 正确性 |
 | strap 默认态 | GPIO0/3/45/46 未分配 | 上电示波器测 strap 与 driver permit | 启动可靠性 |
-| USB Serial/JTAG、UART0 | GPIO19/20 与 43/44 保留 | USB 下载、UART ROM 日志、恢复流程测试 | 维修与固件恢复 |
+| USB Serial/JTAG | GPIO19/20 保留；UART0 不引出 | USB 下载、监视器、恢复流程测试 | 维修与固件恢复 |
 | ADC1 高速采样 | GPIO1/ADC1_CH0，100 kSPS continuous DMA | 连续采集 10 ms，核对时间戳/丢点 | Joule 计量 |
 | ADC1 慢速通道 | GPIO2、4–9 | 量程、attenuation、源阻抗、RC 评估 | 电压/温度/接触测量 |
 | ADC2 边界 | GPIO11/12 默认数字报警输入，不运行关键连续 DMA | 启动、报警和 Wi-Fi 场景检查 | 避免 ADC2 controller 限制 |
@@ -57,8 +57,7 @@
 | VBUS 确认 | GPIO9 分压输入 | 请求档位后核对实际 VBUS | 防止错误充电档 |
 | I²C/INT 恢复 | GPIO17/18 共用 BQ25792，FUSB `INT_N` 开漏上拉 | bus stuck、FIFO overflow、延迟中断注入 | 协议可恢复性 |
 | 单体报警转换 | BW6103 LED→PC817C-S ×2（C1/C2 各一颗），输出 GPIO11/12 | 分别触发 C1/C2，测极性和掉电状态 | 硬件停充与故障身份 |
-| CE 默认偏置 | `MAIN_ON` 仍需按 BQ25792 CE 规格核定 | 上电、掉电、报警、3V3 brownout | 默认禁止充电 |
-| POWER_OK | 逻辑语义已定义，监控器件待定 | 3V3 上电/掉电、74LVC 许可表 | 防止欠压充电 |
+| CE 默认偏置 | `BQ_CE_DRV` 经反相接口级后仍需按 BQ25792 CE 规格核定 | 上电、掉电、报警、3V3 brownout | 默认禁止充电 |
 | 均衡电流 | 16 Ω / 2 W ×1–4 每节 | 以分流器测量 | 单体平衡与热 |
 
 ## 5. 显示与人机界面
@@ -71,7 +70,7 @@
 | 背光 PWM | GPIO38，≥20 kHz | 测 PWM、MOS gate 与 LEDK | 亮度与噪声 |
 | 背光 Vf 分档 | 2.8/3.0/3.2 V 三档，实屏未知 | 3.3 V 串 5.6 Ω 直测，应落 17.7–88.7 mA | 亮度上限 |
 | 背光恒流环 | PI 1 kHz、采样 RC 约 339 Hz，补偿未定 | 阶跃给定看响应，确认无过冲与振荡 | 亮度稳定性 |
-| 3V3 轨实测电流 | 需测 ESP32/Wi-Fi、刷屏、背光、PD 并行 | 电流探针与负载阶跃 | 是否超 TPS62162 预算 |
+| 3V3 轨实测电流 | 需测 ESP32/Wi-Fi、刷屏、背光、PD 并行 | 电流探针与负载阶跃 | 是否超 TPS62933DRLR 预算 |
 | SPI 时钟上限 | 初值 12 MHz | 逐步提频至花屏 | 刷新率 |
 | FPC 间距 | 未测 | 卡尺 | 连接器选型 |
 | 蜂鸣器音量 | 选 ≥85 dB 有源型 | 车间环境实测 | 放电前是否听得清 |
@@ -88,7 +87,7 @@
 | 拆机件 Rds(on) 离散 | 未知 | 逐只测，10 V / 80 A 下压降 | 开关损耗与均流 |
 | 封装 6 ms 脉冲能力 | Idm 2484 A 未标注脉宽；600 A 为直流额定 | 用 2 只试打 6 ms，测壳温与通断 | 能否从 ×3 降到 ×2 |
 | MOSFET 真伪/Rds | `HYG006N04LS1TA` | 抽测，>0.8 mΩ @10 V 即异常 | 开关损耗与均流 |
-| TPS62162 热 | SYS 最高、约 740 mA budget 连续运行 | 热像/热电偶 | 控制电源余量 |
+| TPS62933DRLR 热 | VBUS 最高、约 740 mA budget 连续运行 | 热像/热电偶 | 控制电源余量 |
 | TPS61089 补偿与电感 | 2.2 µH 起始，COMP/RILIM/RFSW 待定 | 负载阶跃、热、过流限制 | 10 V 稳定性 |
 | GATE_VCC | 10 V 目标 | 单发/连续 50 发测轨和 UVLO | gate 波形与默认关闭 |
 | 控制轨焊接干扰 | 未测 | 单发/连续发同时测 3V3、GATE_VCC、VBUS | ADC/PD 不误判 |
@@ -97,7 +96,7 @@
 
 | 项 | 当前状态 | 影响 |
 | --- | --- | --- |
-| 接触检测阈值 | 漏极约 3.0 V；理论悬空 0 V、接触 5.9 V | 误触发与漏触发 |
+| 接触检测阈值 | ADC 1.0 V；方案 B 对应漏极约 3.0 V，方案 A 对应约 2.1 V；理论悬空 0 V、接触 5.9 V | 误触发与漏触发 |
 | 倒计时默认值 | 3 s 是估计 | 试焊后调 1–5 s |
 | 30 s 超时 | 估计值 | 实际焊一个电极计时，决定是否需要 60 s |
 | MOSFET 短路无法检测 | 短路后漏极电平与正常关断相同 | 电容 14.4 kJ 可能持续放电，需操作规范 |
@@ -108,10 +107,31 @@
 ## 8. 当前验证顺序
 
 1. 先完成原理图/ERC、冻结 GPIO 和所有外部安全默认态核对。
-2. 再验证 TPS62162、TPS61089、UCC27624 的上电、UVLO、负载瞬态和热。
+2. 再验证 TPS62933DRLR、TPS61089、UCC27624 的上电、UVLO、负载瞬态和热。
 3. 单独注入 TLV3501 过流阶跃，确认 permit/latch/EN/gate 主链路不依赖 ESP32。
 4. 验证 GPIO1 ADC1 DMA、ADC1 慢速通道、INA240 blanking 与校准。
 5. 验证 FUSB302B PD attach/Request/Accept/PS_RDY/detach/Hard Reset 和 BQ25792 许可。
 6. 最后做显示、背光、接触状态机和完整焊接工艺扫描。
 
-当前验证接口只以 [pinout.md](../design/pinout.md)、[MCU 设计](../design/mcu.md) 和 [ADR 0001](../adr/0001-esp32-s3-mcu-migration.md) 为准。
+方案 B 的验证接口只以 [方案 B MCU 设计](../design/mcu-b.md) 和 [ADR 0001](../adr/0001-esp32-s3-mcu-migration.md) 为准；第 1 节为共用工艺项，第 2、6、7 节中的功率回路、电容和触发/安全条目为各装配共用，其余条目以方案 B 为主；方案 A 专属项见第 9 节，方案 C 专属项见第 10 节。
+
+## 9. 方案 A
+
+| 项 | 当前设计 | 验证方法 | 影响 |
+| --- | --- | --- | --- |
+| CH32 两路分组栅极输出 | `PB8/PB10` 作为 `LO0/LO1`（`TIM1_CH1N/CH2N`），各驱动两只并联 MOSFET | 实际 MOSFET、栅极电阻和内部 LDO 设定的 `VDD8` 下测 VGS、源/灌电流和开关波形 | 方案 A 直接替代 UCC27624 的可行性；分组后栅极电荷翻倍 |
+| CH32 复位安全态 | K8U7 无外部 NRST；POR/电源监控/SDI/重启 | 上电、掉电、brownout、SDI 下载、watchdog 和软件复位测两路 gate-low | 防止功率级误导通 |
+| CH32 片上过流刹车 | `ISP1` 经 47 kΩ/10 kΩ 衰减 + 100 pF、OPA3 ×4 + 0.55 V 偏置 → `CMP2_P`，N=内部 4-bit DAC（0.2 V/档），`CMP2_BK_EN` 片内接 `TIM1` 刹车；`BKE=1`、`BKP=1`、`AOE=0`、`OIS=0`；`TIM1_RM=000` 映射外部 BKIN 到未键合 `PA15` 并配置内部下拉；`PA13` 为 `CHARGE_REQ` | 注入过流，测 `ISP1/OPA3/CMP2→TIM1→GATE_A/B` 延迟、OPA3 失调与阈值校准、初始 50 µs blanking 及撤防窗口、关断饱和不误触发、无自动重开、软件重新使能 | 方案 A 放电过流主关断（纯片上） |
+| CH32 ADC/定时器 | `PA8/ADC_IN7` 电流采样，`TIM2_CC1` 触发 | 焊窗口连续采样、DMA 丢点和能量积分 | 电流波形与计量 |
+| CH32 USB-PD | `USBPD0`，`PA0/PA1` CC，`PB4` VBUS | attach/detach、Source Capabilities、Request、Accept/PS_RDY、Hard Reset 和 VBUS 实测 | 方案 A 直接替代 FUSB302B 的可行性 |
+| 方案 A UART | ESP32-C3 GPIO20/21 ↔ CH32 `PB6/PB5`（`UART1_RM=010`，关闭硬件流控），115200 8N1，CRC-16、100 ms 心跳、300 ms 超时 | 复位、掉电、单方启动和焊接干扰下收发与安全态 | 双 MCU 控制平面 |
+| 方案 A USB 与 SDI | CH32 USBFS `PB0/PB1` 接 USB-C `D+/D−`，Device/IAP；SDI `PA2/PA3` 保留 | 枚举、CDC 收发、USB IAP 下载；SDI 烧录/调试与 USB 同时可用 | CH32 固件升级、调试与数据通信 |
+| ESP32-C3 启动与下载 | GPIO2/8/9 绑带偏置，GPIO20/21 UART0 下载；GPIO18/19 不接通用 USB | 反复上电进入 SPI Boot；BOOT 拉低进入 Joint Download Boot | 固件烧录和恢复 |
+| 方案 A 模拟测量 | PB4/PA14/PA4/PA7/PA8，`ISP1` 经 OPA3/CMP2；总压由 BQ25792 VBAT 读取 | 量程、源阻抗、ADC 校准、PB4 ≤ VDD33−0.9 V；BQ25792 VBAT 精度与 50 ms 新鲜度 | 电压/电流/温度精度 |
+| 方案 A 用户按键 | `PA10`、`PC5` 两个低有效数字输入；`PC5` 由 `VHV` 供电 | 按下/释放去抖；`VHV` 上电和掉电时 `PC5` 不误触发 | 两个本机按键 |
+
+## 10. 方案 C（无 ESP32，I²C OLED）
+
+| 项 | 当前设计 | 验证方法 | 影响 |
+| --- | --- | --- | --- |
+| 方案 C I²C OLED | 与 BQ25792 共用 CH32M030 `I2C1`（`PB2/PB3`），OLED 0x3C、BQ25792 0x6B，2.2 kΩ 上拉到 3V3 | OLED 刷新与 BQ25792 VBAT 读取并发、上电初始化、总线超时和 9 个 SCL 脉冲恢复 | 方案 C 显示与充电配置共存 |

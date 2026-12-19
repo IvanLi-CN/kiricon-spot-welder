@@ -1,5 +1,7 @@
 # 栅极驱动
 
+本文描述方案 B 使用 `UCC27624DGN` ×2 的外部栅极驱动实现。方案 A 由 `CH32M030K8U7` 的 `LO0/LO1` 在 `PB8/PB10` 上输出两路分组栅极控制，每组驱动两只并联 MOSFET，不装配 `UCC27624DGN`，详见 [方案 A MCU 设计](mcu-a.md)。外部 comparator、故障锁存和过流 permit 只用于方案 B；方案 A 不装配这些器件，过流关断由 CH32M030 片上 `CMP2` 经内部通路触发 `TIM1` 刹车。
+
 放电开关为 4 只 [HYG006N04LS1TA](../selection/mosfet.md) 并联、低边配置，源极接电容组负极（功率地）。MCU 不连接 MOSFET 栅极；`UCC27624DGN` ×2 提供四路独立低边驱动，`TLV3501AIDBVR`、`SN74LVC2G00DCUR` 与 `SN74LVC2G08DCUR` 提供不依赖 CPU 的主关断许可。
 
 ## 1. 决定驱动需求的参数
@@ -135,7 +137,7 @@ EN_REQ_OK       = DRIVER_EN_REQ AND OC_GOOD
 DRIVER_EN_SAFE  = EN_REQ_OK AND OC_LATCH_OK
 ```
 
-`DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB。GPIO40 只是请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、comparator 已恢复且状态机确认安全后，才输出低脉冲清除锁存。GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
+`DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB。GPIO40 只是请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、状态机确认安全且确认 comparator 已恢复（`OC_GOOD=1`）后，才输出低脉冲清除锁存；`OC_GOOD=0` 时不得发清除脉冲，否则交叉 NAND 在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。脉冲后由 GPIO42 确认锁存已释放；GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
 
 ## 7. 关断瞬态与续流
 
@@ -197,8 +199,8 @@ $$I_{test}=\sqrt{\frac{2E_{AS}}{L}}=\sqrt{\frac{2\times2.3}{1\ \text{mH}}}=68\ \
 
 1. ESP32 上电、boot strap 采样和 GPIO 尚未初始化；
 2. brownout、硬件 reset、看门狗 reset；
-3. USB Serial/JTAG 或 UART0 下载器接管 GPIO；
-4. TPS62162 3V3 轨掉电；
+3. USB Serial/JTAG 下载器接管 GPIO；
+4. 3V3 控制轨掉电；
 5. TPS61089 或 UCC27624 VDD 低于 UVLO；
 6. comparator 触发和 latch 锁存；
 7. MCPWM 任务或普通 RTOS 任务卡死。
@@ -216,7 +218,7 @@ ESP32 看门狗只作为监督和恢复机制，不能代替 MCPWM one-shot 或�
 | comparator 输入和 fault 线远离栅极、续流和大电流母排 | 减少误触发和共阻抗耦合 |
 | `DRIVER_EN_SAFE` 短、直接、可测 | 保证主关断路径可核验 |
 | 续流二极管紧靠开关管 | 缩短钳位回路并降低尖峰 |
-| 示波器测试点覆盖 comparator、OC_LATCH_OK、EN、各栅极和 VDS | 测量最坏关断延迟和波形 |
+| 示波器测量 comparator、OC_LATCH_OK、EN、各栅极和 VDS | 测量最坏关断延迟和波形 |
 
 ## 10. 验证
 
@@ -236,7 +238,7 @@ ESP32 看门狗只作为监督和恢复机制，不能代替 MCPWM one-shot 或�
 
 - [外部栅极驱动器选型](../selection/gate-driver.md)
 - [过流比较器与故障锁存选型](../selection/overcurrent.md)
-- [ESP32-S3FH4R2 引脚分配](pinout.md)
+- [ESP32-S3FH4R2 引脚分配](mcu-b.md)
 - [栅极驱动电源选型](../selection/gate-supply.md)
 - [MOSFET 选型](../selection/mosfet.md)
 - [续流二极管选型](../selection/freewheel-diode.md)

@@ -1,18 +1,18 @@
 # 控制与状态机
 
-本文覆盖 ESP32-S3 的控制职责、冻结 GPIO 和充电控制边界。接触检测与自动触发见 [trigger-and-interlock.md](trigger-and-interlock.md)，过压保护见 [balancing-and-ovp.md](balancing-and-ovp.md)，完整引脚见 [pinout.md](pinout.md)。
+本文记录方案 B 的控制职责、冻结 GPIO 和充电控制边界。方案 A 的控制器边界见 [方案 A MCU 设计](mcu-a.md)；接触检测与自动触发见 [trigger-and-interlock.md](trigger-and-interlock.md)，过压保护见 [balancing-and-ovp.md](balancing-and-ovp.md)，方案 B 的完整引脚见 [mcu-b.md](mcu-b.md)。
 
 ## 1. MCU 职责
 
-ESP32-S3 负责：
+方案 B 的 ESP32-S3 负责：
 
-- 读取 GPIO16 按键、GPIO5 接触检测、GPIO2/4 电容总压/中点、GPIO6 NTC、GPIO7 背光和 GPIO1 电流波形；
+- 读取五向摇杆 GPIO10/16/43/44/47、GPIO5 接触检测、GPIO2/4 电容总压/中点、GPIO6 NTC、GPIO7 背光和 GPIO1 电流波形；
 - 管理 SAFE/AUTO 状态、充电请求、PD policy、显示和日志；
 - 通过 FUSB302B 完成 USB PD 协商，并把结果交给 BQ25792/硬件许可链路；
 - 通过 GPIO39 MCPWM 产生预焊、间隔和主焊命令；
 - 记录 GPIO42 锁存 fault、driver fault 和单体过压报警。
 
-ESP32-S3 不负责：
+方案 B 的 ESP32-S3 不负责：
 
 - 单体过压的最终切断；
 - 千安级过流主关断；
@@ -27,7 +27,7 @@ ESP32-S3 不负责：
 
 GPIO17/18 通过共用 I²C 管理 BQ25792 和 FUSB302B，GPIO13 接 FUSB302B `INT_N`。PD policy engine 负责读取能力、选择 PDO、处理 Accept/Reject/Wait/PS_RDY、detach、超时和 Hard Reset；GPIO9 VBUS 采样正常后才允许配置充电。
 
-GPIO14/15 产生 `MAIN_REQ`、`AUX_REQ`。两个请求经过 74LVC08 硬件许可逻辑后形成 `MAIN_ON`、`AUX_ON`；任意单体报警、`POWER_OK` 无效或复位状态都必须关闭充电。
+GPIO14 产生单一 `CHARGE_REQ` 请求，经 74LVC08 与 `CELLS_OK` 相与形成 `CHARGE_OK`，再由两个缓冲输出分别驱动 TPS2553 EN 和 BQ25792 CE 接口级（CE 低有效，需反相）；GPIO15 改为 NC。任意单体报警、复位或逻辑电源失电状态都必须关闭充电。
 
 ## 4. 过流与驱动边界
 
@@ -41,7 +41,7 @@ INA240A1 OUT（功率板） ──┬→ OC_SENSE → TLV3501 → OC_GOOD → SN
 MCU PCB ──板对板──→ 功率 PCB：GPIO39 WELD_PWM、GPIO40 DRIVER_EN_REQ、GPIO41 FAULT_CLEAR_N
 ```
 
-MCPWM fault 用于二级封锁、故障锁存和诊断；`DRIVER_EN_SAFE` 是不依赖 CPU 的主许可。故障发生后只有 comparator 已恢复、波形关闭、driver request 撤销且明确人工确认流程才可以清除锁存，固件不得自动继续焊接。
+MCPWM fault 用于二级封锁、故障锁存和诊断；`DRIVER_EN_SAFE` 是不依赖 CPU 的主许可。故障发生后只有波形关闭、driver request 撤销、明确人工确认流程且 comparator 已恢复（`OC_GOOD=1`）时才允许发出清除脉冲；`OC_GOOD=0` 时不得发清除脉冲，交叉 NAND 会在脉冲期间拉高 `FAULT_Q_N`，使 `OC_FAULT_MON` 出现瞬态误释放。清除后读取 `OC_FAULT_MON` 确认锁存已释放，固件不得自动继续焊接。
 
 ## 5. 控制电源
 
@@ -49,4 +49,4 @@ ESP32、FUSB302B、显示和模拟采样使用 `3V3_CTRL`；UCC27624 使用独�
 
 ## 6. 保护状态显示
 
-屏幕继续显示电容组总压、两节计算电压、充电状态、硬件许可状态、PD 档位、driver/fault 锁存状态和最近一次单体故障来源。`PACK_V`、`MID_V`、电流波形和 NTC 的固定通道见 [mcu.md](mcu.md)；所有 GPIO 号见 [pinout.md](pinout.md)。
+屏幕继续显示电容组总压、两节计算电压、充电状态、硬件许可状态、PD 档位、driver/fault 锁存状态和最近一次单体故障来源。方案 B 的 `PACK_V`、`MID_V`、电流波形、NTC 固定通道和全部 GPIO 见 [mcu-b.md](mcu-b.md)。

@@ -2,13 +2,13 @@
 
 ## 1. 结论摘要
 
-本项目采用 `ESP32-S3FH4R2`、外部 MOS driver、外部 comparator/latch/permit 和 `FUSB302B`。ESP32-S3 的 ADC1、MCPWM、通用定时器和 GPIO Matrix 足以承担测量、波形生成及二级 fault 处理；千安级过流主关断必须由外部 comparator 直接撤销 driver permit，不依赖 ADC、CPU、中断或 RTOS。FUSB302B 只承担 USB Type-C/PD PHY 与协议辅助，PD policy engine 和充电功率路径由 ESP32 固件及外部电源器件完成。
+方案 B 采用 `ESP32-S3FH4R2`、外部 MOS driver、外部 comparator/latch/permit 和 `FUSB302B`；方案 A 不使用本文的 ESP32-S3 接口。ESP32-S3 的 ADC1、MCPWM、通用定时器和 GPIO Matrix 足以承担测量、波形生成及二级 fault 处理；千安级过流主关断必须由外部 comparator 直接撤销 driver permit，不依赖 ADC、CPU、中断或 RTOS。FUSB302B 只承担 USB Type-C/PD PHY 与协议辅助，PD policy engine 和充电功率路径由 ESP32 固件及外部电源器件完成。
 
 **ADC 结论：** 关键高速电流采样固定使用 ADC1；总压、中点、接触、NTC、背光、GATE_VCC 和 VBUS 使用已冻结的 ADC1 慢速通道。ADC 只负责测量、记录、能量积分和软件状态判断，不承担过流硬关断。
 
 **定时器与 fault 结论：** MCPWM 负责正常焊接波形，GPIO42 接收外部锁存故障并触发 MCPWM FAULT0 的 OST/force-low。MCPWM 是二级封锁，不能替代外部 comparator 到 UCC27624 EN 的主关断链路。
 
-## 2. 当前接口
+## 2. 方案 B 当前接口
 
 | 功能 | 当前实现 |
 | --- | --- |
@@ -26,7 +26,7 @@
 | 过流链路 | `TLV3501AIDBVR` → `SN74LVC2G00DCUR`/`SN74LVC2G08DCUR` |
 | 栅极电源 | `TPS61089RNR`，目标 10 V `GATE_VCC` |
 
-封装脚和复位安全态只以 [pinout.md](../design/pinout.md) 为准。
+封装脚和复位安全态只以 [mcu-b.md](../design/mcu-b.md) 为准。
 
 ## 3. ADC 边界
 
@@ -61,14 +61,13 @@ FUSB302B 负责 Type-C attach/orientation 检测、PD BMC PHY、FIFO、GoodCRC �
 - 注入过流阶跃时，`DRIVER_EN_SAFE` 由外部链路直接关闭，CPU 不在主关断闭环中。
 - 同屏测量 comparator、fault、EN、gate、VGS、VDS，给出最坏 fault-to-gate-low 和 VDS-safe 时间。
 - 完成 5/9/12 V PDO、detach、Hard Reset、brownout 和充电许可验证。
-- 完成 GPIO、memory-reserved pins、strapping、USB/JTAG/UART 和封装脚无冲突核对。
+- 完成 GPIO、memory-reserved pins、strapping、USB Serial/JTAG（GPIO19/20）和封装脚无冲突核对。
 
 ## 8. 依据
 
 - [ESP32-S3 Series Datasheet v2.2](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)
 - [ESP32-S3 Technical Reference Manual v1.8](https://documentation.espressif.com/esp32-s3_technical_reference_manual_en.pdf)
 - [FUSB302B Datasheet Rev.5](https://www.onsemi.com/pdf/datasheet/fusb302b-d.pdf)
-- [ESP32-S3FH4R2 引脚分配](../design/pinout.md)
-- [MCU 设计](../design/mcu.md)
+- [ESP32-S3FH4R2 引脚分配](../design/mcu-b.md)
 - [外部栅极驱动器选型](../selection/gate-driver.md)
 - [过流比较器与故障锁存选型](../selection/overcurrent.md)
