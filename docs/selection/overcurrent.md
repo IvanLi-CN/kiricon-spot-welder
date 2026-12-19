@@ -58,13 +58,9 @@ OC_LATCH_OK = FAULT_Q_N = NOT(FAULT_Q)
 
 ## 4. 许可逻辑
 
-UOC3 `SN74LVC1G11DCKR` 是单路 3 输入正与门，直接实现：
+UOC3 选用 `SN74LVC1G11DCKR` 单路 3 输入正与门，生成 `DRIVER_EN_SAFE`。许可公式、上电默认态、清除时序和“锁存器不能单独控制 EN”的理由统一见 [栅极驱动的外部安全许可](../design/gate-drive.md#6-外部安全许可与主过流关断)；本节只固定器件选择和 `OC_LATCH_OK` 的直连关系。
 
-```text
-DRIVER_EN_SAFE = DRIVER_EN_REQ AND OC_GOOD AND OC_LATCH_OK
-```
-
-`DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB。四个 EN 引脚各放置 10 kΩ 外部下拉，保证 latch/MCU 无电时关闭。`OC_LATCH_OK` 直接来自 UOC2B（`SN74LVC1G00DBVR` ×2 中的第二只）的 `FAULT_Q_N`，不需要额外反相器。
+`OC_LATCH_OK` 直接来自 UOC2B（`SN74LVC1G00DBVR` ×2 中的第二只）的 `FAULT_Q_N`，不需要额外反相器。`DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB，四个 EN 引脚各放置 10 kΩ 外部下拉，保证 latch/MCU 无电时关闭。
 
 ## 5. 与 ESP32 连接
 
