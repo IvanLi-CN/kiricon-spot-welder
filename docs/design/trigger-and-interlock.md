@@ -240,7 +240,7 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | 保护 | 触发条件 | 动作 | 方案 B 实现（A/C 见下） | 层级 |
 | --- | --- | --- | --- | --- |
 | 单体过压 | 单体 >3.05 V | 停充 | BW6103 → 报警转换 → 74LVC08APW → CE/EN | **硬件** |
-| 总压过低 | <4.0 V | 禁焊 | 方案 B：GPIO2/ADC1 慢速检测；方案 A/C：BQ25792 VBAT | 固件联锁 |
+| 总压过低 | <2.5 V（VSYSMIN） | 禁焊 | 方案 B：GPIO2/ADC1 慢速检测；方案 A/C：BQ25792 VBAT | 固件联锁；低于 2.5 V 禁焊（自放电降至此同样生效），实际阈值还需 ≥2.7 V（TPS61089 输入下限） |
 | 过流 | >OC_REF（暂按 2000–2500 A） | 直接撤销 driver permit | TLV3501 → SN74LVC2G08 → UCC27624 EN | **硬件** |
 | 过流锁存 | comparator 触发 | 保持 driver 关闭 | SN74LVC2G00；GPIO42/MCPWM FAULT0 | **硬件** |
 | 过温 | >80 ℃ | 禁焊 | NTC：方案 B GPIO6/ADC1_CH5；方案 A/C CH32 PA14/ADC_IN9 | 固件 |
