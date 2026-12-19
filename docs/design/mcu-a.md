@@ -177,7 +177,7 @@ CH32 PB5 / RX ◄─ 100 Ω ── 排线 ◄── ESP32-C3 GPIO21 / TX
 每根信号线：低电容 ESD 到 GND
 ```
 
-100 Ω 串联电阻限制边沿和回灌电流，两端都是 3.3 V 电平，不需要电平转换。完整板对板连接器网络表见 [板对板连接器网络](board-to-board.md)；方案 A 只跨板 `CH32_UART_TX`、`CH32_UART_RX`、`3V3` 和 `GND`。
+100 Ω 串联电阻限制边沿和回灌电流，两端都是 3.3 V 电平，不需要电平转换。完整板对板连接器网络和针号见 [板对板连接器网络与引脚](board-to-board.md)；方案 A 的 `J_A` 只有 4 pin：`J_A-1` 为 `3V3`、`J_A-2` 为 `GND`、`J_A-3` 为 `CH32_UART_TX`、`J_A-4` 为 `CH32_UART_RX`。
 
 `PB0/PB1` 被 USBFS 占用，`PA2/PA3` 保留给 SDI，因此 UART 使用 `UART1_RM=010` 的 `PB6/PB5`，同时保留 USB 和两线 SDI。`PB5/PB6` 同时是外部高速晶振 `XI/XO`，本方案不接外部 HSE，系统时钟由内部 HSI/PLL 提供，USB/USB-PD 的时钟精度和稳定性列入验收。该重映射的硬件流控脚为 `CTS=PA2`、`RTS=PA4`，分别与 SDI 和 `MID_V_SENSE` 冲突，因此固件只启用 TX/RX 并关闭 UART 硬件流控。UART 是控制平面，不是安全关断链路；协议和超时见第 7 节。板间排线不得把 UART 线与高 `di/dt` 功率回路平行长距离布置。
 
