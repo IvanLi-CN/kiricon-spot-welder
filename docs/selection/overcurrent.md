@@ -8,6 +8,30 @@
 | UOC2A/UOC2B | `UMW SN74LVC1G00DBVR` ×2 | SOT-23-5 | 两只单路 2 输入 NAND，构成交叉 SR latch |
 | UOC3 | `SN74LVC1G11DCKR` | SC-70-6 | 单路 3 输入正与门，生成最终 `DRIVER_EN_SAFE` |
 
+## 1.1 完整拓扑与器件职责
+
+UOC1、UOC2A/UOC2B、UOC3 和 UCC27624 构成同一条本地硬件保护闭环，全部位于功率板：
+
+```text
+INA240A1 OUT / OC_SENSE ── 1/2 分压 ──→ UOC1 LM393 +IN
+OC_REF ────────────────── 1/2 分压 ──→ UOC1 LM393 −IN
+UOC1 LM393 OUT ── 10 kΩ 上拉到 3V3 = OC_GOOD
+  ├─→ UOC2A/UOC2B（SN74LVC1G00DBVR ×2）交叉 NAND latch
+  │      └─→ OC_LATCH_OK ─────────────────────────────┐
+  └──────────────────────────────────────────────────┤
+ESP32 GPIO40 DRIVER_EN_REQ ───────────────────────────┼─→ UOC3 SN74LVC1G11 → DRIVER_EN_SAFE → U1/U2 ENA/ENB
+                                                       │
+ESP32 GPIO41 FAULT_CLEAR_N ──→ UOC2B latch reset      │
+OC_LATCH_OK ──→ ESP32 GPIO42 / MCPWM FAULT0            │
+```
+
+```text
+ESP32 GPIO39 WELD_PWM_A ──→ U1 INA/INB ──→ Q1/Q2
+ESP32 GPIO15 WELD_PWM_B ──→ U2 INA/INB ──→ Q3/Q4
+```
+
+UOC1 负责当前瞬时过流比较；UOC2A/UOC2B 负责锁存过流故障；UOC3 负责把 `DRIVER_EN_REQ`、`OC_GOOD` 和 `OC_LATCH_OK` 合成最终许可；UCC27624 的 `ENA/ENB` 控制四路输出级。所有保护判断和关断都在功率板本地完成，只有 `DRIVER_EN_REQ`、`FAULT_CLEAR_N`、`OC_FAULT_MON`、`WELD_PWM_A/B` 跨板。
+
 `LM393DGKR` 使用功率 PCB 上的 `3V3` 供电，VDD 就近放置 100 nF 去耦；UOC1、UOC2A/UOC2B、UOC3、`OC_REF` 和 `INA240_OUT` 本地短走线组成过流主关断闭环。该闭环不得依赖板对板连接器、ESP32 ADC 或固件。
 
 `LM393DGKR` 的未用通道：`+IN` 和 `−IN` 均接 AGND、`OUT` 悬空；输入保持在共模范围内，输出不接负载，避免浮空振荡；实际使用的是通道 1。
@@ -58,7 +82,13 @@ OC_LATCH_OK = FAULT_Q_N = NOT(FAULT_Q)
 
 ## 4. 许可逻辑
 
-UOC3 选用 `SN74LVC1G11DCKR` 单路 3 输入正与门，生成 `DRIVER_EN_SAFE`。许可公式、上电默认态、清除时序和“锁存器不能单独控制 EN”的理由统一见 [栅极驱动的外部安全许可](../design/gate-drive.md#6-外部安全许可与主过流关断)；本节只固定器件选择和 `OC_LATCH_OK` 的直连关系。
+UOC3 选用 `SN74LVC1G11DCKR` 单路 3 输入正与门，直接实现：
+
+```text
+DRIVER_EN_SAFE = DRIVER_EN_REQ AND OC_GOOD AND OC_LATCH_OK
+```
+
+`OC_GOOD` 只表示当前瞬时没有过流，`OC_LATCH_OK` 只表示历史上没有未清除的过流故障；两者都不表示固件当前请求焊接。不能把 `OC_LATCH_OK` 单独接到 `ENA/ENB`：上电时交叉 NAND 可能停在任一稳定态；清除脉冲会自动恢复驱动许可；固件未初始化、处于 SAFE 或 PWM 尚未配置时，锁存器仍可能输出高电平。`DRIVER_EN_REQ` 因此必须是独立的、默认低的显式请求。
 
 `OC_LATCH_OK` 直接来自 UOC2B（`SN74LVC1G00DBVR` ×2 中的第二只）的 `FAULT_Q_N`，不需要额外反相器。`DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB，四个 EN 引脚各放置 10 kΩ 外部下拉，保证 latch/MCU 无电时关闭。
 

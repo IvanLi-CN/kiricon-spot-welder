@@ -112,41 +112,9 @@ $$\tau=(R_g+R_{ext})\cdot C_{iss}=(3.2+2.2)\ \Omega\times15.4\ \text{nF}=83\ \te
 
 ## 6. 外部安全许可与主过流关断
 
-```text
-INA240A1 OUT / OC_SENSE ── 1/2 分压 ── LM393DGKR +IN
-OC_REF ───────────────── 1/2 分压 ── LM393DGKR −IN
-LM393DGKR OC_GOOD=0（过流，10 kΩ 上拉到 3V3）
-          ├→ SN74LVC1G11DCKR → DRIVER_EN_SAFE=0
-          └→ SN74LVC1G00DBVR ×2 交叉 NAND latch → OC_LATCH_OK=0
-                                                   └→ GPIO42 / MCPWM FAULT0
-```
+UOC1 `LM393DGKR` 比较 1/2 衰减后的 `OC_SENSE` 与 `OC_REF`，过流时 `OC_GOOD=0`；UOC2A/UOC2B `SN74LVC1G00DBVR` ×2 交叉 NAND 锁存故障并产生 `OC_LATCH_OK`；UOC3 `SN74LVC1G11DCKR` 把 `DRIVER_EN_REQ`、`OC_GOOD`、`OC_LATCH_OK` 相与，生成 `DRIVER_EN_SAFE` 接 UCC27624 U1/U2 的 `ENA/ENB`。完整拓扑、真值表、上电默认态、清除时序和“锁存器不能单独控制 EN”的理由统一见 [过流比较器与故障锁存选型](../selection/overcurrent.md) §1.1–§4。
 
-正常时 `OC_SENSE < OC_REF`，`OC_GOOD=1`；过流时 `OC_SENSE > OC_REF`，`OC_GOOD=0`。LM393DGKR 的开路集电极输出（10 kΩ 上拉到 3V3）直接撤销许可并置位锁存器，不经过 ADC、I²C、CPU 或 FreeRTOS。
-
-UOC2A/UOC2B（`SN74LVC1G00DBVR` ×2）的两只单路 NAND 门交叉耦合，网络定义为：
-
-```text
-FAULT_Q   = NAND(OC_GOOD, FAULT_Q_N)
-FAULT_Q_N = NAND(FAULT_CLEAR_N, FAULT_Q)
-OC_LATCH_OK = FAULT_Q_N = NOT(FAULT_Q)
-```
-
-| 条件 | `FAULT_Q` | `OC_LATCH_OK` | driver |
-| --- | ---: | ---: | --- |
-| 正常、已清除：`OC_GOOD=1`、`FAULT_CLEAR_N=1` | 0 | 1 | 允许请求控制 |
-| 过流：`OC_GOOD=0` | 1 | 0 | 关闭并锁存 |
-| 清除：`FAULT_CLEAR_N=0` 且 `OC_GOOD=1` | 0 | 1 | 恢复允许请求控制 |
-| 过流持续时清除 | 1 | 0 | 仍然关闭 |
-
-UOC3 `SN74LVC1G11DCKR` 单路 3 输入 AND 的连接为：
-
-```text
-DRIVER_EN_SAFE  = DRIVER_EN_REQ AND OC_GOOD AND OC_LATCH_OK
-```
-
-`OC_GOOD` 只表示当前瞬时没有过流，`OC_LATCH_OK` 只表示历史上没有未清除的过流故障；两者都不表示“固件当前请求焊接”。不能把 `OC_LATCH_OK` 单独接到 `ENA/ENB`：上电时交叉 NAND 可能停在任一稳定态；清除脉冲会自动恢复驱动许可；固件未初始化、处于 SAFE 或 PWM 尚未配置时，锁存器仍可能输出高电平。`DRIVER_EN_REQ` 因此必须是独立的、默认低的显式请求，并与 `OC_GOOD`、`OC_LATCH_OK` 一起经 UOC3 与门生成 `DRIVER_EN_SAFE`。
-
-`DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB。GPIO40 只是请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、状态机确认安全且确认 comparator 已恢复（`OC_GOOD=1`）后，才输出低脉冲清除锁存；`OC_GOOD=0` 时不得发清除脉冲，否则交叉 NAND 在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。脉冲后由 GPIO42 确认锁存已释放；GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
+`OC_GOOD=0` 或 `OC_LATCH_OK=0` 都会在功率板本地撤销 `DRIVER_EN_SAFE`，不经过 ADC、I²C、CPU 或 FreeRTOS。GPIO40 只是请求；GPIO41 只在波形停止、请求撤销、状态机确认安全且 `OC_GOOD=1` 后发清除脉冲；GPIO42 只观察锁存后的低有效故障，不接 comparator 原始窄脉冲。板级布局、电源和器件位置见 [PCB 布局](pcb-layout.md)；跨板网络见 [板对板连接器网络](board-to-board.md)。
 
 ## 7. 关断瞬态与续流
 
