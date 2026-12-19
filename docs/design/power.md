@@ -23,7 +23,7 @@
 flowchart TB
   USB["USB-C"] --> VBUS["VBUS 5/9/12V"]
   VBUS --> CHG["BQ25792\n升降压充电"]
-  VBUS --> CTRL["TPS62933DRLR\n3V3_CTRL / 3A"]
+  VBUS --> CTRL["TPS62933DRLR\n3V3 / 3A"]
   CHG --> SYS["SYS 2.5-6.04V"]
   SYS --> AUX["TPS2553\nSYS→BAT 辅助通路"]
   SYS --> GATE_B["栅极驱动电源（方案 B）\nTPS61089RNR 10V"]
@@ -42,7 +42,7 @@ flowchart TB
 | --- | --- | --- | --- | --- |
 | `VBUS` | 5/9/12 V，按 PD 协商 | USB-C 输入 | BQ25792、PD/控制上游 | 焊接电流不经此轨 |
 | `SYS` | 2.5–6.04 V | BQ25792 | 方案 B 栅极驱动电源（TPS61089）、TPS2553 | `VSYSMIN=2500 mV`（不低于预充阈值的合法最小值）；SYS 最低 2.5 V，高于 2.5 V 后跟随 VBAT |
-| `3V3_CTRL` | 3.3 V / 3 A | `TPS62933DRLR`（VBUS 输入） | 控制板 MCU、显示、PD/模拟前端、逻辑 | 由 VBUS 降压；所有装配共用 `TPS62933DRLR` |
+| `3V3` | 3.3 V / 3 A | `TPS62933DRLR`（VBUS 输入） | 控制板 MCU、显示、PD/模拟前端、逻辑 | 由 VBUS 降压；所有装配共用 `TPS62933DRLR` |
 | `GATE_VCC` / `VDD8` | 方案 B：10 V；方案 A/C：CH32M030 内部 LDO 5/8 V | 方案 B：`TPS61089RNR` boost；方案 A/C：`VHV → VDD8` 内部 LDO | 方案 B：UCC27624DGN ×2；方案 A/C：CH32M030 LO0/LO1 | 与 3V3 分开供电和回流 |
 | `BAT` | 5.9 V 工作点 | BQ25792 + TPS2553 | 4 只放电 MOSFET、均衡与过压保护 | 主储能回路 |
 | `PACK_P/PACK_N` | 约 5.9 V | 2S 超级电容组 | 焊笔、MOSFET、续流二极管 | 不给控制电源供电 |
@@ -67,7 +67,7 @@ BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给 TP
 
 1200 A、6 ms 的 MOSFET 导通损耗按四并 0.1125 mΩ 约为 162 W，单脉冲能量约 0.97 J；短路校准工况 2210 A、6 ms 的 MOSFET 总损耗约 3.3 J。此处热和能量预算不依赖 MCU 型号，仍需按首板实测的 Rds、均流、ESR 和焊笔阻值复核。
 
-## 4. 3V3_CTRL：TPS62933DRLR
+## 4. 3V3：TPS62933DRLR
 
 `TPS62933DRLR` 是 TI 3.8–30 V 输入、3 A 连续输出的同步降压转换器，SOT583（DRL）封装，输出可调；1.2 MHz 档使用 2.2 µH 电感。3V3 控制轨由 VBUS（5/9/12 V）直接供电；选定 `TPS62933DRLR`（无 PG），第 7 脚按 TPS62933DRLR 数据手册的 SS 引脚要求连接。3V3 为所有装配方案共用，负载预算按最高负载配置估算，首板按实际装配实测确认。
 
@@ -163,7 +163,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 
 ## 8. 焊接瞬间
 
-控制电源应与焊接储能回路隔离。焊接时 `GATE_VCC`、`3V3_CTRL`、FUSB302B 和 ADC 参考不应因电容组 ESR 或母排压降掉电；功率板与控制板使用明确的 AGND/Kelvin 回流和板对板信号边界。
+控制电源应与焊接储能回路隔离。焊接时 `GATE_VCC`、`3V3`、FUSB302B 和 ADC 参考不应因电容组 ESR 或母排压降掉电；功率板与控制板使用明确的 AGND/Kelvin 回流和板对板信号边界。
 
 | 项 | 设计判断 |
 | --- | --- |
@@ -184,7 +184,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 | 3V3 负载瞬态 | 0→ESP32/Wi-Fi 峰值、焊接干扰 | 电压恢复和纹波满足 ESP32/ADC 预算 |
 | GATE_VCC | 单发与连续 50 发测 10 V 轨 | 不跌出 UCC27624 UVLO，无危险过冲 |
 | TPS61089 补偿 | 负载阶跃和不同有效电容 | 无振荡，输出满足瞬态预算 |
-| 上电顺序 | 同屏测 SYS、3V3_CTRL、GATE_VCC/VDD8、焊接请求/栅极输出初态 | driver 和充电请求默认关闭 |
+| 上电顺序 | 同屏测 SYS、3V3、GATE_VCC/VDD8、焊接请求/栅极输出初态 | driver 和充电请求默认关闭 |
 | VBUS 异常 | 低压、过压、detach、Hard Reset | 充电请求关闭，电容不被过充 |
 | 电容组容量与 ESR | 四线法、恒流充放电 | 落入回路与焊接能量预算 |
 | 焊接干扰 | 单发/连续发同时测 3V3、GATE_VCC、VBUS | 控制轨不掉电，ADC 不误判 |

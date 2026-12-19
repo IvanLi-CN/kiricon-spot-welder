@@ -177,7 +177,7 @@ CH32 PB5 / RX ◄─ 100 Ω ── 排线 ◄── ESP32-C3 GPIO21 / TX
 每根信号线：低电容 ESD 到 GND
 ```
 
-100 Ω 串联电阻限制边沿和回灌电流，两端都是 3.3 V 电平，不需要电平转换。
+100 Ω 串联电阻限制边沿和回灌电流，两端都是 3.3 V 电平，不需要电平转换。完整板对板连接器网络表见 [板对板连接器网络](board-to-board.md)；方案 A 只跨板 `CH32_UART_TX`、`CH32_UART_RX`、`3V3` 和 `GND`。
 
 `PB0/PB1` 被 USBFS 占用，`PA2/PA3` 保留给 SDI，因此 UART 使用 `UART1_RM=010` 的 `PB6/PB5`，同时保留 USB 和两线 SDI。`PB5/PB6` 同时是外部高速晶振 `XI/XO`，本方案不接外部 HSE，系统时钟由内部 HSI/PLL 提供，USB/USB-PD 的时钟精度和稳定性列入验收。该重映射的硬件流控脚为 `CTS=PA2`、`RTS=PA4`，分别与 SDI 和 `MID_V_SENSE` 冲突，因此固件只启用 TX/RX 并关闭 UART 硬件流控。UART 是控制平面，不是安全关断链路；协议和超时见第 7 节。板间排线不得把 UART 线与高 `di/dt` 功率回路平行长距离布置。
 
@@ -442,8 +442,8 @@ ESP32-C3 使用 QFN32 原始芯片 pad 编号。改用模组时，GPIO 分配不
 
 | 引脚 | 网络 | 用途 |
 | --- | --- | --- |
-| `GPIO20` pin 27 | `UART_CH32_RX` | UART1 RX（GPIO matrix） |
-| `GPIO21` pin 28 | `UART_CH32_TX` | UART1 TX（GPIO matrix） |
+| `GPIO20` pin 27 | `CH32_UART_TX` | UART1 RX（GPIO matrix），接 CH32 PB6 |
+| `GPIO21` pin 28 | `CH32_UART_RX` | UART1 TX（GPIO matrix），接 CH32 PB5 |
 
 设计：经 GPIO matrix 映射到 UART1，与 CH32M030 的 `PB6/PB5` 交叉连接，兼作 ESP32-C3 下载串口。
 
@@ -475,8 +475,8 @@ GPIO2 由 `LCD_DC` 上拉保持高；GPIO8 由蜂鸣器低有效电路上拉保�
 | GPIO10 | 16 | `LCD_CS_N` | SPI2 CS0 | 10 kΩ 上拉，复位不选屏 |
 | GPIO18 | 25 | `NC` | 不连接 USB-C | ESP32-C3 不承担通用 USB；NC，不接外部电路 |
 | GPIO19 | 26 | `NC` | 不连接 USB-C | ESP32-C3 不承担通用 USB；NC，不接外部电路 |
-| GPIO20 | 27 | `UART_CH32_RX` | UART1 RX（GPIO matrix） | 替代 UART0 下载串口；串联电阻/ESD |
-| GPIO21 | 28 | `UART_CH32_TX` | UART1 TX（GPIO matrix） | 替代 UART0 下载串口；串联电阻/ESD |
+| GPIO20 | 27 | `CH32_UART_TX` | UART1 RX（GPIO matrix），接 CH32 PB6 | 替代 UART0 下载串口；串联电阻/ESD |
+| GPIO21 | 28 | `CH32_UART_RX` | UART1 TX（GPIO matrix），接 CH32 PB5 | 替代 UART0 下载串口；串联电阻/ESD |
 
 ## 5. 保护与联锁
 
@@ -502,7 +502,7 @@ INA240 OUT ── 47 kΩ/10 kΩ ──► ISP1/OPA3（×4）──► CMP2_P
 - 故障锁存由软件完成：`AOE=0` 保证刹车后不自动重开，但故障记录依赖软件读取 `BIF` 并保存；
 - 每个脉冲的起始 blanking 窗口和末段撤防窗口内没有比较器保护，窗口长度必须在 SOA 与最坏电流上升速率下核算。
 
-共用功率板必须为两套栅极分配提供互斥装配：方案 A 将 Q1/Q2 的独立栅极电阻接到 `GATE_A`、Q3/Q4 接到 `GATE_B`，并使用 CH32 片上 `CMP2 → TIM1` 刹车；方案 B 保持 `UCC27624DGN` 四路输出分别接到 Q1–Q4，并使用功率板上的 `TLV3501 → 锁存 → permit → UCC27624 EN` 硬件链路。两套栅极网络通过 DNI/`0 Ω` 选择，不得同时连接，也不得让未装配方案的驱动器输出与另一方案并联。方案 A 原理图不装配 `UCC27624DGN`、`FUSB302B`、`TLV3501`、`SN74LVC2G00`、`SN74LVC2G08`。
+共用功率板必须为两套栅极分配提供互斥装配：方案 A 将 Q1/Q2 的独立栅极电阻接到 `GATE_A`、Q3/Q4 接到 `GATE_B`，并使用 CH32 片上 `CMP2 → TIM1` 刹车；方案 B 保持 `UCC27624DGN` 四路输出分别接到 Q1–Q4，并使用功率板上的 `LM393DGKR → 锁存 → permit → UCC27624 EN` 硬件链路。两套栅极网络通过 DNI/`0 Ω` 选择，不得同时连接，也不得让未装配方案的驱动器输出与另一方案并联。方案 A 原理图不装配 `UCC27624DGN`、`FUSB302B`、`LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`。
 
 ## 6. 采样与定时器要求
 

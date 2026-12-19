@@ -1,6 +1,6 @@
 # 触发与联锁
 
-本文件给出 SAFE/AUTO/FAULT、接触确认、倒计时和保护行为；这些状态行为适用于各装配方案，但外部保护器件、ESP32-S3 GPIO、MCPWM、`UCC27624`、`TLV3501` 和外部 fault latch 的实现与验证项按方案 B 编写。方案 A/C 的 CH32M030 引脚、由 `CMP2_BK_EN` 使能的 `CMP2` 输出至 `TIM1` 刹车输入、以及 `PA13` `CHARGE_REQ` 见 [mcu-a.md](mcu-a.md)；不得把方案 B 的 GPIO 编号套用到方案 A/C。
+本文件给出 SAFE/AUTO/FAULT、接触确认、倒计时和保护行为；这些状态行为适用于各装配方案，但外部保护器件、ESP32-S3 GPIO、MCPWM、`UCC27624`、`LM393DGKR` 和外部 fault latch 的实现与验证项按方案 B 编写。方案 A/C 的 CH32M030 引脚、由 `CMP2_BK_EN` 使能的 `CMP2` 输出至 `TIM1` 刹车输入、以及 `PA13` `CHARGE_REQ` 见 [mcu-a.md](mcu-a.md)；不得把方案 B 的 GPIO 编号套用到方案 A/C。
 
 ## 1. 触发方式
 
@@ -241,8 +241,8 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | --- | --- | --- | --- | --- |
 | 单体过压 | 单体 >3.05 V | 停充 | BW6103 → 报警转换 → 74LVC08APW → CE/EN | **硬件** |
 | 总压过低 | <4.0 V | 禁焊 | 方案 B：GPIO2/ADC1 慢速检测；方案 A/C：BQ25792 VBAT | 固件联锁 |
-| 过流 | >OC_REF（暂按 2000–2500 A） | 直接撤销 driver permit | TLV3501 → SN74LVC2G08 → UCC27624 EN | **硬件** |
-| 过流锁存 | comparator 触发 | 保持 driver 关闭 | SN74LVC2G00；GPIO42/MCPWM FAULT0 | **硬件** |
+| 过流 | >OC_REF（暂按 2000–2500 A） | 直接撤销 driver permit | LM393DGKR → SN74LVC1G11DCKR → UCC27624 EN | **硬件** |
+| 过流锁存 | comparator 触发 | 保持 driver 关闭 | SN74LVC1G00DBVR ×2；GPIO42/MCPWM FAULT0 | **硬件** |
 | 过温 | >80 ℃ | 禁焊 | NTC：方案 B GPIO6/ADC1_CH5；方案 A/C CH32 PA14/ADC_IN9 | 固件 |
 | 充电故障 | BQ25792/PD fault | 禁焊 + 停充 | I²C、`CHARGE_REQ` 撤销（B GPIO14；A/C PA13）、硬件许可 | 混合 |
 | 固件跑飞 | 看门狗超时 | 复位，外部 permit 下拉 | ESP32 watchdog + UCC27624 EN 下拉 | 硬件默认态 |
@@ -253,7 +253,7 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | VBUS 过流 | >5 A | 熔断 | 5 A 慢断保险丝 | **硬件** |
 | MOSFET 短路 | — | 无法检测 | 见 §7.4 | 已知缺口 |
 
-**方案 A/C 的差异**：过流主关断由 CH32 `ISP1 → OPA3 → CMP2` 输出至 `TIM1` 刹车输入、由 `CMP2_BK_EN=1` 使能完成，无外部 `TLV3501`、fault latch、permit 或 `OC_FAULT_MON`；故障状态由 `TIM1` `BIF` 记录并由软件清除，`PA13` 为 `CHARGE_REQ`（不是方案 B 的 GPIO14，GPIO15 为 NC）；栅极为 CH32 `LO0/LO1` 分组输出，`VDD8` 由内部 LDO 生成，无 UCC27624；总压来自 BQ25792 VBAT，NTC 为 CH32 `PA14/ADC_IN9`，具体见 [mcu-a.md](mcu-a.md) 3.1、3.6、3.8、3.11 节。
+**方案 A/C 的差异**：过流主关断由 CH32 `ISP1 → OPA3 → CMP2` 输出至 `TIM1` 刹车输入、由 `CMP2_BK_EN=1` 使能完成，无外部 `LM393DGKR`、fault latch、permit 或 `OC_FAULT_MON`；故障状态由 `TIM1` `BIF` 记录并由软件清除，`PA13` 为 `CHARGE_REQ`（不是方案 B 的 GPIO14；GPIO15 用作 `WELD_PWM_B`）；栅极为 CH32 `LO0/LO1` 分组输出，`VDD8` 由内部 LDO 生成，无 UCC27624；总压来自 BQ25792 VBAT，NTC 为 CH32 `PA14/ADC_IN9`，具体见 [mcu-a.md](mcu-a.md) 3.1、3.6、3.8、3.11 节。
 
 过流主路径不经过 ADC、CPU、I²C 或 RTOS。方案 B 的 MCPWM `FAULT0` 是二级 OST/force-low 和诊断路径，不能替代 comparator 到 driver permit 的主关断。
 
@@ -261,26 +261,26 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 
 ### 7.2 卡死脉冲
 
-正常焊接只能由 GPIO39 的 MCPWM timer/operator/event 产生，禁止直接写 GPIO39 拉高形成焊接脉冲。MCPWM one-shot/事件结束负责正常脉宽；`DRIVER_EN_SAFE`、UCC27624 UVLO、四路 EN 下拉和外部 fault latch 提供独立的硬件关闭条件。
+正常焊接只能由 GPIO39/GPIO15 的 MCPWM timer/operator/event 产生 `WELD_PWM_A/B`，禁止直接写 GPIO 拉高形成焊接脉冲。联动模式两路使用同一 MCPWM 时间基准并配置相同动作，独立模式可分别配置；MCPWM one-shot/事件结束负责正常脉宽，`DRIVER_EN_SAFE`、UCC27624 UVLO、四路 EN 下拉和外部 fault latch 提供独立的硬件关闭条件。
 
 | 层 | 机制 | 覆盖 |
 | --- | --- | --- |
 | 1 | MCPWM 硬件 timer/operator/one-shot | 任务跑飞时正常波形仍按配置结束 |
 | 2 | ESP32 watchdog reset | 固件死循环，复位后 GPIO40 请求撤销 |
 | 3 | `DRIVER_EN_SAFE` 外部下拉与 UCC27624 EN 下拉 | MCU 无电、GPIO 高阻、下载或 latch 高阻时 driver 关闭 |
-| 4 | TLV3501 → permit → UCC27624 EN | 过流时不经固件直接关闭 |
+| 4 | LM393DGKR → SN74LVC1G11DCKR permit → UCC27624 EN | 过流时不经固件直接关闭 |
 | 5 | GPIO42 → MCPWM FAULT0 OST | 二级封锁和故障记录 |
 
 MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门狗不是主安全链路。
 
 ### 7.3 栅极驱动使能
 
-| 状态 | GPIO39 `WELD_PWM` | GPIO40 `DRIVER_EN_REQ` | 结果 |
+| 状态 | GPIO39/GPIO15 `WELD_PWM_A/B` | GPIO40 `DRIVER_EN_REQ` | 结果 |
 | --- | --- | --- | --- |
 | ESP32 正常、联锁通过 | MCPWM 硬件输出 | 高 | UCC27624 允许按波形驱动 |
 | SAFE/CHECK/COOLDOWN | 低 | 低 | `DRIVER_EN_SAFE=0` |
 | MCU 复位/掉电 | 高阻或低 | 外部下拉 | permit 关闭，UCC27624 EN 低 |
-| 外部过流 | 可能仍有输入 | 不论请求 | TLV3501 直接撤销 permit，latch 保持 |
+| 外部过流 | 可能仍有输入 | 不论请求 | LM393DGKR 直接撤销 permit，latch 保持 |
 | GATE_VCC UVLO | 不定 | 不论请求 | UCC27624 输出内部保持低 |
 
 ### 7.4 MOSFET 短路
@@ -352,13 +352,13 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 | 去抖 | 示波器看 GPIO5/状态机 | 无误触发 |
 | 倒计时 | 秒表测接触到放电 | 3±0.2 s |
 | 倒计时取消 | 接触中途抬起 | 不放电，蜂鸣器停 |
-| fault 主链路 | 注入 TLV3501 过流阶跃 | `DRIVER_EN_SAFE` 直接关闭，不依赖 CPU |
+| fault 主链路 | 注入 LM393DGKR 过流阶跃 | `DRIVER_EN_SAFE` 直接关闭，不依赖 CPU |
 | fault latch | 过流后撤销请求、恢复 comparator、GPIO41 清除 | 未清除前始终关闭，清除顺序正确 |
 | MCPWM fault | GPIO42 低有效 fault | OST/force-low，故障记录正确 |
 | 冷却 | 持续压住工件 | 只放电一次 |
 | 上电互锁 | 先压住再上电 | 不放电 |
 | 低电压联锁 | 电容放到 3.5 V | 拒绝放电 |
-| 脉宽精度 | 示波器测 GPIO39、gate，10 个设定值 | 误差 <2% 起始目标 |
+| 脉宽精度 | 示波器测 GPIO39/GPIO15、`WELD_PWM_A/B` 与 gate，10 个设定值 | 误差 <2% 起始目标；联动模式两路同相 |
 | 默认关闭（方案 B） | ESP32 无电、reset、brownout、下载、GATE UVLO | 所有已装配栅极输出低，permit 低 |
 | 过温 | 热风加热 NTC | >80 ℃ 拒绝放电 |
 | watchdog | 断点停住状态任务 | 请求撤销且 driver permit 关闭 |

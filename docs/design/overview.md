@@ -11,7 +11,7 @@ flowchart LR
   CAP --> OVP["BW6103 ×2<br/>过压保护"]
   CAP --> BAL["16 Ω 阵列<br/>均衡"]
   CAP --> SW["4× HYG006<br/>放电开关"]
-  MCU["ESP32-S3<br/>MCPWM"] -->|WELD_PWM + DRIVER_EN| DRV["外部 MOS driver"]
+  MCU["ESP32-S3<br/>MCPWM"] -->|WELD_PWM_A/B + DRIVER_EN| DRV["外部 MOS driver"]
   OC["快速过流 comparator"] -->|SD/INH 主关断| DRV
   OC -->|MCPWM FAULT 二级封锁| MCU
   DRV --> SW

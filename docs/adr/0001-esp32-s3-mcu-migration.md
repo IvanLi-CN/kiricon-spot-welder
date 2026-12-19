@@ -6,11 +6,11 @@
 
 ## 决策
 
-方案 B 的主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，栅极电源采用 `TPS61089RNR`，放电 MOSFET 栅极采用 `UCC27624DGN` ×2。快速过流主关断由 `TLV3501AIDBVR`、`SN74LVC2G00DCUR` 和 `SN74LVC2G08DCUR` 组成的外部硬件链路直接撤销 driver permit，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。方案 A 的架构边界另见 ADR 0002。
+方案 B 的主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，栅极电源采用 `TPS61089RNR`，放电 MOSFET 栅极采用 `UCC27624DGN` ×2。快速过流主关断由 `LM393DGKR`、`UMW SN74LVC1G00DBVR` ×2 和 `SN74LVC1G11DCKR` 组成的外部硬件链路直接撤销 driver permit，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。方案 A 的架构边界另见 ADR 0002。
 
 ## GPIO 与调试策略
 
-`ESP32-S3FH4R2` 使用 QFN56 封装。GPIO26–GPIO32 由片内 Flash/PSRAM 占用；GPIO0、3、45、46 不分配给功能电路；GPIO19/20 保留 USB Serial/JTAG；GPIO43/44 作为五向摇杆左右输入，不引出 UART0；GPIO39–42 释放给焊接波形和故障控制。完整 GPIO/封装脚/复位态表见 [mcu-b.md](../design/mcu-b.md)。
+`ESP32-S3FH4R2` 使用 QFN56 封装。GPIO26–GPIO32 由片内 Flash/PSRAM 占用；GPIO0、3、45、46 不分配给功能电路；GPIO19/20 保留 USB Serial/JTAG；GPIO43/44 作为五向摇杆左右输入，不引出 UART0；GPIO15、GPIO39–42 释放给焊接波形和故障控制。完整 GPIO/封装脚/复位态表见 [mcu-b.md](../design/mcu-b.md)。
 
 ## 外部器件
 
@@ -19,9 +19,9 @@
 | PD PHY | `FUSB302B10MPX`，I²C `0x24` |
 | Gate boost | `TPS61089RNR`，目标 10 V |
 | MOS driver | `UCC27624DGN` ×2，四通道独立输出 |
-| 过流 comparator | `TLV3501AIDBVR` |
-| Fault latch | `SN74LVC2G00DCUR` |
-| Driver permit | `SN74LVC2G08DCUR` |
+| 过流 comparator | `LM393DGKR` |
+| Fault latch | `UMW SN74LVC1G00DBVR` ×2 |
+| Driver permit | `SN74LVC1G11DCKR` |
 
 ## 约束
 
@@ -49,5 +49,7 @@
 - [ESP32-S3 Technical Reference Manual v1.8](https://documentation.espressif.com/esp32-s3_technical_reference_manual_en.pdf)
 - [FUSB302B Datasheet Rev.5](https://www.onsemi.com/pdf/datasheet/fusb302b-d.pdf)
 - [TI UCC27624 Datasheet](https://www.ti.com/lit/ds/symlink/ucc27624.pdf)
-- [TI TLV3501 Datasheet](https://www.ti.com/lit/ds/symlink/tlv3501.pdf)
+- [TI LM393 Datasheet](https://www.ti.com/lit/ds/symlink/lm393.pdf)
+- [TI SN74LVC1G00 Datasheet](https://www.ti.com/lit/ds/symlink/sn74lvc1g00.pdf)
+- [TI SN74LVC1G11 Datasheet](https://www.ti.com/lit/ds/symlink/sn74lvc1g11.pdf)
 - [TI TPS61089 Datasheet](https://www.ti.com/lit/ds/symlink/tps61089.pdf)

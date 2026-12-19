@@ -4,35 +4,45 @@
 
 | 位号 | 料号 | 封装 | 职责 |
 | --- | --- | --- | --- |
-| UOC1 | `TLV3501AIDBVR` | SOT-23-6 | 4.5 ns high-speed push-pull comparator |
-| UOC2 | `SN74LVC2G00DCUR` | VSSOP-8 | 两门 NAND 交叉 SR latch |
-| UOC3 | `SN74LVC2G08DCUR` | VSSOP-8 | 两级 DRIVER_EN 安全许可 AND |
+| UOC1 | `LM393DGKR` | VSSOP-8 | 双路比较器，使用其中一路产生 `OC_GOOD`；3.3 V 供电，开路集电极输出，10 kΩ 上拉到 3V3；未用通道输入接固定电平、输出 NC |
+| UOC2A/UOC2B | `UMW SN74LVC1G00DBVR` ×2 | SOT-23-5 | 两只单路 2 输入 NAND，构成交叉 SR latch |
+| UOC3 | `SN74LVC1G11DCKR` | SC-70-6 | 单路 3 输入正与门，生成最终 `DRIVER_EN_SAFE` |
 
-TLV3501 使用功率 PCB 上的 `3V3_CTRL` 供电；`SHDN` 为 active-high disable，直接接 AGND，使 comparator 始终工作。UOC1、UOC2、UOC3、`OC_REF` 和 `INA240_OUT` 本地短走线组成过流主关断闭环；UOC3 的两个 AND 门串联生成最终 driver permit。该闭环不得依赖板对板连接器、ESP32 ADC 或固件。
+`LM393DGKR` 使用功率 PCB 上的 `3V3` 供电，VDD 就近放置 100 nF 去耦；UOC1、UOC2A/UOC2B、UOC3、`OC_REF` 和 `INA240_OUT` 本地短走线组成过流主关断闭环。该闭环不得依赖板对板连接器、ESP32 ADC 或固件。
 
-## 2. comparator 输入与极性
+`LM393DGKR` 的未用通道：`+IN` 和 `−IN` 均接 AGND、`OUT` 悬空；输入保持在共模范围内，输出不接负载，避免浮空振荡；实际使用的是通道 1。
+
+## 2. comparator 输入、衰减与极性
+
+`LM393DGKR` 在 3.3 V 供电时输入共模上限约为 1.8 V，而 `INA240A1` 输出在 2000–2500 A 窗口约为 2.25–2.81 V。因此比较器的 `+IN` 和 `−IN` 都先做 1/2 衰减，再比较：
 
 ```text
-INA240A1 OUT / OC_SENSE ──> TLV3501 +IN
-OC_REF（阈值）────────────> TLV3501 −IN
-TLV3501 OUT = OC_GOOD
+INA240A1 OUT / OC_SENSE ── R_SENSE_TOP 10.0 kΩ 1% ──┬── LM393 +IN
+                                                    └── R_SENSE_BOT 10.0 kΩ 1% ── AGND
+
+OC_REF（等效阈值）──────── R_REF_TOP 10.0 kΩ 1% ──┬── LM393 −IN
+                                                 └── R_REF_BOT 10.0 kΩ 1% ── AGND
+
+LM393 OUT ── 10 kΩ 上拉到 3V3 = OC_GOOD
 ```
 
-- 正常：`OC_SENSE < OC_REF`，`OC_GOOD=1`；
-- 过流：`OC_SENSE > OC_REF`，`OC_GOOD=0`；
-- `OC_GOOD=0` 直接撤销 `DRIVER_EN_SAFE`，并置位 SR latch；
-- comparator 输出为 push-pull，不需要开漏上拉。
+- `OC_SENSE_CMP = OC_SENSE / 2`，`OC_REF_CMP = OC_REF / 2`；比较关系等价于 `OC_SENSE` 与 `OC_REF` 直接比较。
+- 正常：`OC_SENSE < OC_REF`，`OC_SENSE_CMP < OC_REF_CMP`，LM393 输出管截止，`OC_GOOD=1`。
+- 过流：`OC_SENSE > OC_REF`，`OC_SENSE_CMP > OC_REF_CMP`，LM393 输出拉低，`OC_GOOD=0`。
+- `OC_GOOD=0` 直接撤销 `DRIVER_EN_SAFE`，并置位 SR latch。
+- 输出为开路集电极，必须保留 10 kΩ 上拉；不得省略上拉或改为推挽。
+- 两路分压电阻使用 1% 电阻并靠近 LM393 引脚；比较器输入端保留 RC 滤波/迟滞验证项，避免开关噪声误触发。
 
-`OC_REF` 由低噪声 3.3 V 参考/分压产生，阈值暂按 2000–2500 A 窗口计算。TLV3501 的 typ offset/delay 不直接作为最终保护误差预算。
+`OC_REF` 由低噪声 3.3 V 参考/分压产生，阈值暂按 2000–2500 A 窗口计算。`LM393DGKR` 的输入失调、输入偏置电流、传播延迟（约 1.3 µs）和比较器端 RC 常数必须首板校准，不直接作为最终保护误差预算。
 
 ## 3. SR latch 的可投板逻辑
 
-UOC2 使用两个交叉 NAND，网络定义为：
+UOC2A/UOC2B 使用两只 `UMW SN74LVC1G00DBVR` 交叉耦合构成 SR latch：
 
 ```text
-FAULT_Q   = NAND(OC_GOOD, FAULT_Q_N)
-FAULT_Q_N = NAND(FAULT_CLEAR_N, FAULT_Q)
-OC_LATCH_OK = NOT(FAULT_Q)
+UOC2A: FAULT_Q   = NAND(OC_GOOD, FAULT_Q_N)
+UOC2B: FAULT_Q_N = NAND(FAULT_CLEAR_N, FAULT_Q)
+OC_LATCH_OK = FAULT_Q_N = NOT(FAULT_Q)
 ```
 
 按该定义：
@@ -44,44 +54,45 @@ OC_LATCH_OK = NOT(FAULT_Q)
 | 清除：`FAULT_CLEAR_N=0` 且 `OC_GOOD=1` | 0 | 1 | 恢复允许请求控制 |
 | 过流持续时清除 | 1 | 0 | 仍然关闭 |
 
-原理图必须按 NAND 真值表标注 `/Q`、`Q`，并在 ERC/仿真中验证上电状态。清除条件要求 `WELD_PWM` 为低、`DRIVER_EN_REQ` 为低，并先确认 comparator 已恢复、`OC_GOOD=1` 后再发 `FAULT_CLEAR_N` 脉冲；`OC_GOOD=0` 时不得发清除脉冲，否则交叉 NAND 会在脉冲期间拉高 `FAULT_Q_N`，使 `OC_FAULT_MON` 出现瞬态误释放而过流并未解除。脉冲后确认 `OC_FAULT_MON` 已释放；不能在 driver 仍请求导通时释放 latch。
+原理图必须按 NAND 真值表标注 `/Q`、`Q`，并在 ERC/仿真中验证上电状态。清除条件要求 `WELD_PWM_A` 和 `WELD_PWM_B` 均为低、`DRIVER_EN_REQ` 为低，并先确认 comparator 已恢复、`OC_GOOD=1` 后再发 `FAULT_CLEAR_N` 脉冲；`OC_GOOD=0` 时不得发清除脉冲，否则交叉 NAND 会在脉冲期间拉高 `FAULT_Q_N`，使 `OC_FAULT_MON` 出现瞬态误释放而过流并未解除。脉冲后确认 `OC_FAULT_MON` 已释放；不能在 driver 仍请求导通时释放 latch。
 
 ## 4. 许可逻辑
 
-UOC3 `SN74LVC2G08DCUR` 两门 AND 的连接：
+UOC3 `SN74LVC1G11DCKR` 是单路 3 输入正与门，直接实现：
 
 ```text
-EN_REQ_OK       = DRIVER_EN_REQ AND OC_GOOD
-DRIVER_EN_SAFE  = EN_REQ_OK AND OC_LATCH_OK
+DRIVER_EN_SAFE = DRIVER_EN_REQ AND OC_GOOD AND OC_LATCH_OK
 ```
 
-`DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB。四个 EN 引脚各放置 10 kΩ 外部下拉，保证 latch/MCU 无电时关闭。
+`DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB。四个 EN 引脚各放置 10 kΩ 外部下拉，保证 latch/MCU 无电时关闭。`OC_LATCH_OK` 直接来自 UOC2B（`SN74LVC1G00DBVR` ×2 中的第二只）的 `FAULT_Q_N`，不需要额外反相器。
 
 ## 5. 与 ESP32 连接
 
 | ESP32 GPIO | 网络 | 作用 |
 | ---: | --- | --- |
-| GPIO40 | `DRIVER_EN_REQ` | 正常状态请求，外部下拉 |
-| GPIO41 | `FAULT_CLEAR_N` | 低脉冲清除 latch，默认高 |
+| GPIO40 | `DRIVER_EN_REQ` | 正常状态请求，外部 10 kΩ 下拉 |
+| GPIO41 | `FAULT_CLEAR_N` | 低脉冲清除 latch，外部 10 kΩ 上拉，默认高 |
 | GPIO42 | `OC_FAULT_MON` | 锁存故障状态，接 MCPWM `FAULT0`，低有效 |
-| GPIO39 | `WELD_PWM` | MCPWM 波形，不作为保护关断 |
+| GPIO39 | `WELD_PWM_A` | MCPWM 波形，驱动 U1（Q1/Q2），不作为保护关断 |
+| GPIO15 | `WELD_PWM_B` | MCPWM 波形，驱动 U2（Q3/Q4），不作为保护关断 |
 
-TLV3501 的原始输出不直接送 GPIO42；GPIO42 观察锁存后的故障电平，避免 comparator 脉冲短于 MCPWM fault synchronizer 捕获窗口。
+LM393 的原始 `OC_GOOD` 不直接送 GPIO42；GPIO42 观察锁存后的故障电平，避免 comparator 脉冲短于 MCPWM fault synchronizer 捕获窗口。
 
 ## 6. 保护路径
 
 ```text
-INA240A1 → TLV3501 → OC_GOOD ───────────────┐
-                                               ├→ SN74LVC2G08 → DRIVER_EN_SAFE → UCC27624 EN
-OC_GOOD + FAULT_CLEAR_N → SN74LVC2G00 latch ─┘
-                                      └──────→ GPIO42 / MCPWM FAULT0
+INA240A1 → OC_SENSE → 1/2 分压 → LM393 → OC_GOOD（10 kΩ 上拉到 3V3）
+                                           ├→ UOC3 SN74LVC1G11 → DRIVER_EN_SAFE → UCC27624 EN
+                                           └→ UOC2A/UOC2B SN74LVC1G00DBVR ×2 latch
+                                              ├→ OC_LATCH_OK → UOC3
+                                              └→ OC_FAULT_MON → GPIO42 / MCPWM FAULT0
 ```
 
-过流主路径不经过 ADC、I²C、CPU 或 RTOS。MCPWM `FAULT0` 配置为 active-low、OST、A/B force-low；清除策略由 latch 与固件确认流程共同控制。
+过流主路径不经过 ADC、I²C、CPU 或 RTOS。MCPWM `FAULT0` 配置为 active-low、OST、A/B force-low；清除策略由 latch 与固件确认流程共同控制。首板必须实测 `INA240 OUT → LM393 → OC_GOOD → latch/permit → UCC27624 EN → gate → VDS` 的总延迟，并确认 LM393 的 1.3 µs 级延迟及输入衰减后的误差满足 MOSFET SOA 和过流阈值要求。
 
 ## 7. 官方依据
 
-- [TI TLV3501 Datasheet SBOS321E](https://www.ti.com/lit/ds/symlink/tlv3501.pdf)
-- [TI SN74LVC2G00 Datasheet SCES193N](https://www.ti.com/lit/ds/symlink/sn74lvc2g00.pdf)
-- [TI SN74LVC2G08 Datasheet](https://www.ti.com/lit/ds/symlink/sn74lvc2g08.pdf)
+- [TI LM393 Datasheet](https://www.ti.com/lit/ds/symlink/lm393.pdf)
+- [TI SN74LVC1G00 Datasheet](https://www.ti.com/lit/ds/symlink/sn74lvc1g00.pdf)
+- [TI SN74LVC1G11 Datasheet](https://www.ti.com/lit/ds/symlink/sn74lvc1g11.pdf)
 - [ESP32-S3FH4R2 引脚分配](../design/mcu-b.md)

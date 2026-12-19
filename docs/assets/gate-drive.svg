@@ -9,7 +9,7 @@
 
   <rect class="bx" x="24" y="36" width="170" height="58" rx="4"/>
   <text class="t" x="109" y="61" text-anchor="middle">ESP32-S3</text>
-  <text class="tm" x="109" y="80" text-anchor="middle">MCPWM WELD_PWM</text>
+  <text class="tm" x="109" y="80" text-anchor="middle">MCPWM WELD_PWM_A/B</text>
 
   <rect class="bx" x="24" y="174" width="170" height="58" rx="4"/>
   <text class="t" x="109" y="199" text-anchor="middle">快速过流 comparator</text>
@@ -34,7 +34,7 @@
   <text class="tm" x="822" y="105" text-anchor="middle">WELD_DRAIN</text>
 
   <path class="w" d="M194 65 H250"/>
-  <text class="tm" x="222" y="56" text-anchor="middle">WELD_PWM</text>
+  <text class="tm" x="222" y="56" text-anchor="middle">WELD_PWM_A/B</text>
   <path class="w" d="M194 203 H226 V164 H250"/>
   <text class="tm" x="225" y="248" text-anchor="middle">SD/INH</text>
   <path class="w" d="M440 134 H510"/>

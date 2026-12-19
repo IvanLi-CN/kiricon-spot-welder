@@ -21,6 +21,7 @@
 | [design/mcu-a.md](design/mcu-a.md) | 方案 A：CH32M030K8U7 + ESP32-C3 的职责、UART、采样和 USB-C/PD |
 | [design/mcu-b.md](design/mcu-b.md) | 方案 B：ESP32-S3FH4R2、功率板接口、ADC、MCPWM 和固件边界 |
 | [design/pd.md](design/pd.md) | 方案 B 的 FUSB302B、PD policy engine、VBUS 联锁 |
+| [design/board-to-board.md](design/board-to-board.md) | 方案 A/B 板对板连接器网络表与跨板边界 |
 
 ## 设计文档
 
@@ -52,7 +53,7 @@
 | [protection.md](selection/protection.md) | BW6103 过压保护器件对比 |
 | [mcu-selection.md](selection/mcu-selection.md) | 方案 A/B/C MCU、外部器件和接口对比 |
 | [gate-driver.md](selection/gate-driver.md) | 方案 B 的 UCC27624DGN 外部 MOS driver 选型 |
-| [overcurrent.md](selection/overcurrent.md) | TLV3501、SR latch、driver permit 选型 |
+| [overcurrent.md](selection/overcurrent.md) | LM393、SR latch、driver permit 选型 |
 | [welding-head.md](selection/welding-head.md) | 焊笔实测与评价 |
 
 ## 笔记
@@ -78,4 +79,4 @@
 
 新接手：`requirements.md` → `design/overview.md` → 按实际装配方案阅读 `design/mcu-a.md` 或 `design/mcu-b.md` → 对应模块。
 
-架构与引脚：先按实际装配方案阅读对应 MCU 文档；方案 A 见 `mcu-a.md` 第 3、4 节，方案 B 见 `mcu-b.md` 第 3 节，方案 C 复用 `mcu-a.md` 的 CH32M030 部分。
+架构与引脚：先按实际装配方案阅读对应 MCU 文档；方案 A 见 `mcu-a.md` 第 3、4 节，方案 B 见 `mcu-b.md` 第 3 节，方案 C 复用 `mcu-a.md` 的 CH32M030 部分。板对板连接器网络以 [board-to-board.md](design/board-to-board.md) 为准。

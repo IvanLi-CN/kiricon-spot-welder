@@ -2,7 +2,7 @@
 
 本文描述方案 B 使用 `UCC27624DGN` ×2 的外部栅极驱动实现。方案 A 由 `CH32M030K8U7` 的 `LO0/LO1` 在 `PB8/PB10` 上输出两路分组栅极控制，每组驱动两只并联 MOSFET，不装配 `UCC27624DGN`，详见 [方案 A MCU 设计](mcu-a.md)。外部 comparator、故障锁存和过流 permit 只用于方案 B；方案 A 不装配这些器件，过流关断由 CH32M030 片上 `CMP2` 经内部通路触发 `TIM1` 刹车。
 
-放电开关为 4 只 [HYG006N04LS1TA](../selection/mosfet.md) 并联、低边配置，源极接电容组负极（功率地）。MCU 不连接 MOSFET 栅极；`UCC27624DGN` ×2 提供四路独立低边驱动，`TLV3501AIDBVR`、`SN74LVC2G00DCUR` 与 `SN74LVC2G08DCUR` 提供不依赖 CPU 的主关断许可。
+放电开关为 4 只 [HYG006N04LS1TA](../selection/mosfet.md) 并联、低边配置，源极接电容组负极（功率地）。MCU 不连接 MOSFET 栅极；`UCC27624DGN` ×2 提供四路独立低边驱动，`LM393DGKR`、`SN74LVC1G00DBVR` ×2 与 `SN74LVC1G11DCKR` 提供不依赖 CPU 的主关断许可。
 
 ## 1. 决定驱动需求的参数
 
@@ -20,15 +20,18 @@
 ## 2. 驱动架构
 
 ```text
-ESP32 GPIO39 WELD_PWM ─────────────→ UCC27624 U1/U2 INA/INB
-ESP32 GPIO40 DRIVER_EN_REQ ────────→ SN74LVC2G08 gate 1
-TLV3501 OC_GOOD ───────────────────→ SN74LVC2G08 gate 1 + SR latch
-SN74LVC2G00 OC_LATCH_OK ───────────→ SN74LVC2G08 gate 2
-SN74LVC2G08 DRIVER_EN_SAFE ────────→ UCC27624 ENA/ENB
+ESP32 GPIO39 WELD_PWM_A ───────────→ UCC27624 U1 INA/INB（Q1/Q2）
+ESP32 GPIO15 WELD_PWM_B ───────────→ UCC27624 U2 INA/INB（Q3/Q4）
+ESP32 GPIO40 DRIVER_EN_REQ ────────→ SN74LVC1G11DCKR
+LM393DGKR OC_GOOD ──────────────────→ SN74LVC1G11DCKR + SR latch
+SN74LVC1G00DBVR ×2 OC_LATCH_OK ────→ SN74LVC1G11DCKR
+SN74LVC1G11DCKR DRIVER_EN_SAFE ────→ UCC27624 ENA/ENB
 UCC27624 OUTA/OUTB ── R_G1..R_G4 ─→ Q1..Q4_GATE
 GPIO41 FAULT_CLEAR_N ──────────────→ SR latch reset
 GPIO42 OC_FAULT_MON ───────────────→ MCPWM FAULT0
 ```
+
+`WELD_PWM_A` 驱动 U1（Q1/Q2），`WELD_PWM_B` 驱动 U2（Q3/Q4）；每组内 UCC27624 的 INA/INB 并联，因此支持 A/B 两组独立控制和四路联动控制。联动模式由同一 MCPWM 时间基准配置相同动作，独立模式分别配置两路；不得通过普通 GPIO 写电平或任务延时产生焊接脉冲。当前引脚预算仅支持 A/B 分组，四只 MOSFET 逐只独立需要再释放两个安全 GPIO，不能使用 GPIO0/3/45/46 绑带脚。
 
 `DRIVER_EN_SAFE` 只有在请求有效、comparator 正常且 fault latch 已清除时才为高。UCC27624 的 ENA/ENB 内部约 200 kΩ 上拉，四路各加 10 kΩ 外部下拉，避免无电、复位、下载或 latch 高阻时默认导通。`DRIVER_EN_SAFE` 另加外部下拉；任何 MCU 未初始化状态都必须是关闭态。
 
@@ -49,7 +52,8 @@ GPIO42 OC_FAULT_MON ───────────────→ MCPWM FAULT
 | --- | --- | --- |
 | `GATE_VCC` | pin 6 VDD | 10 V 独立 driver supply |
 | `DRIVER_EN_SAFE` | pin 1 ENA、pin 8 ENB | 两颗四路共用，active-high |
-| `WELD_PWM` | pin 2 INA、pin 4 INB | ESP32 GPIO39，四通道同一 MCPWM 波形 |
+| `WELD_PWM_A` | U1 pin 2 INA、pin 4 INB | ESP32 GPIO39，驱动 Q1/Q2；UCC 输入外接 10 kΩ 下拉 |
+| `WELD_PWM_B` | U2 pin 2 INA、pin 4 INB | ESP32 GPIO15，驱动 Q3/Q4；UCC 输入外接 10 kΩ 下拉 |
 | `Qx_GATE` | pin 7 OUTA、pin 5 OUTB | 每路独立 Rg 后到一只 HYG006 |
 | GND | pin 3 | driver 功率地，Kelvin 回流 |
 | PowerPAD | 底部 | 按 TI layout 连接大面积 GND |
@@ -79,20 +83,24 @@ Qx_GATE ── ZD_Gx 18 V ──── Qx_KS    （ZD_Gx 阴极接 Qx_GATE，阳
 Q1_KS..Q4_KS ── GND_KELVIN ── GND_STAR ── GND_PWR/PACK_N
 
 WELD_DRAIN ── D_FW1..D_FW10 阳极；D_FW1..D_FW10 阴极 ── PACK_P
-WELD_DRAIN ── R_DRAIN_DET 100 kΩ ── GND_PWR
 
-WELD_DRAIN ── RDP/RDN 对称输入分压 ── INA240 IN+
-GND_PWR / 源极 Kelvin ── RSP/RSN 对称输入分压 ── INA240 IN−
-INA240 OUT ── TLV3501 +IN（功率 PCB 本地）；同一节点另出 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0
+WELD_DRAIN ── 200 kΩ ──┬── 100 kΩ ── AGND
+                       └── CONTACT_SENSE → ESP32 GPIO5/ADC1_CH4
+
+WELD_DRAIN Kelvin ── RDP 1.00 kΩ ──┬── INA240 IN+
+                                    └── RDN 1.00 kΩ ── GND_PWR_SENSE_REF
+MOSFET source Kelvin ── RSP 1.00 kΩ ──┬── INA240 IN−
+                                       └── RSN 1.00 kΩ ── GND_PWR_SENSE_REF
+INA240 OUT ── OC_SENSE → 1/2 分压 → LM393DGKR +IN（功率 PCB 本地）；同一节点另出 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0
 ```
 
 其中 `x` 取 1–4。Q1–Q4 均为 [HYG006N04LS1TA](../selection/mosfet.md)，每只的 Pin 1 是栅极，Pin 2–3 只承担 Kelvin 栅极回流，Pin 4–8 是大电流源极，Tab 是漏极；不能把 Pin 2–3 与 Pin 4–8 的走线在器件外任意合并。四只 MOSFET 的漏极 Tab 必须全部接 `WELD_DRAIN`，四只功率源极 Pin 4–8 必须全部接 `GND_PWR`。
 
 `GND_KELVIN` 与 `GND_PWR` 在 `GND_STAR` 处单点连接，`GND_STAR` 放在电容组负极/功率回路回流端；driver 去耦和栅极回路回流走 `GND_KELVIN`，不沿 `GND_PWR` 的大电流铜排回流。若原理图工具要求分离两条地网，使用一个明确的 `GND_STAR` net-tie，不要在其他位置放置第二个连接点。
 
-续流二极管为 10 只 `D_FW1`–`D_FW10`（SB2060L，TO-277，背面焊片为阴极）：阳极全部接 `WELD_DRAIN`，阴极焊片全部接 `PACK_P`。因此 MOSFET 关断时电流路径是 `WELD_DRAIN → D_FWx → PACK_P → 电容组 → PACK_N/GND_PWR → Q1..Q4 源极`；二极管极性不能反接。
+续流二极管为 10 只 `D_FW1`–`D_FW10`（SB2060L，TO-277，背面焊片为阴极）：阳极全部接 `WELD_DRAIN`，阴极焊片全部接 `PACK_P`。MOSFET 关断瞬间，焊接回路电感电流经 `WELD_DRAIN → D_FWx → PACK_P → 焊笔/工件 → WELD_DRAIN` 续流，不经过电容组或已关断的 MOSFET；二极管极性不能反接。
 
-`R_DRAIN_DET` 是触点检测下拉，不是 MOSFET 的功率采样电阻；其下端接 `GND_PWR`，漏极分压后送 `CONTACT_SENSE`（ESP32 GPIO5/ADC1_CH4）。电流测量的 INA240 则单独以 `WELD_DRAIN` 与功率源极 Kelvin 点作差分输入，不能把接触检测电阻当作电流分流器。INA240 及其两路输入分压、TLV3501、OC_REF、故障锁存和 driver permit 均放在功率 PCB；只有 `ISENSE_AMP`、`OC_FAULT_MON` 和控制/电源信号通过板对板连接器到 ESP32 控制 PCB。
+触点检测分压网络不是 MOSFET 的功率采样电阻；`CONTACT_SENSE` 只做接触确认，详细取值和布局见 [current-sense.md](current-sense.md)。电流测量的 INA240 则单独以 `WELD_DRAIN` 与功率源极 Kelvin 点作差分输入，不能把接触检测电阻当作电流分流器。INA240 及其两路输入分压、LM393DGKR、OC_REF、故障锁存和 driver permit 均放在功率 PCB；跨板网络以 [板对板连接器网络](board-to-board.md) 为准，只有已放大/已分压的采样信号、状态和控制/电源网络通过板对板连接器到 ESP32 控制 PCB。
 
 ## 5. 栅极负载与驱动能力
 
@@ -105,22 +113,22 @@ $$\tau=(R_g+R_{ext})\cdot C_{iss}=(3.2+2.2)\ \Omega\times15.4\ \text{nF}=83\ \te
 ## 6. 外部安全许可与主过流关断
 
 ```text
-INA240A1 OUT / OC_SENSE ── TLV3501 +IN
-OC_REF ─────────────────── TLV3501 −IN
-TLV3501 OC_GOOD=0（过流）
-          ├→ SN74LVC2G08 → DRIVER_EN_SAFE=0
-          └→ SN74LVC2G00 交叉 NAND latch → OC_LATCH_OK=0
-                                             └→ GPIO42 / MCPWM FAULT0
+INA240A1 OUT / OC_SENSE ── 1/2 分压 ── LM393DGKR +IN
+OC_REF ───────────────── 1/2 分压 ── LM393DGKR −IN
+LM393DGKR OC_GOOD=0（过流，10 kΩ 上拉到 3V3）
+          ├→ SN74LVC1G11DCKR → DRIVER_EN_SAFE=0
+          └→ SN74LVC1G00DBVR ×2 交叉 NAND latch → OC_LATCH_OK=0
+                                                   └→ GPIO42 / MCPWM FAULT0
 ```
 
-正常时 `OC_SENSE < OC_REF`，`OC_GOOD=1`；过流时 `OC_SENSE > OC_REF`，`OC_GOOD=0`。TLV3501 的 push-pull 输出直接撤销许可并置位锁存器，不经过 ADC、I²C、CPU 或 FreeRTOS。
+正常时 `OC_SENSE < OC_REF`，`OC_GOOD=1`；过流时 `OC_SENSE > OC_REF`，`OC_GOOD=0`。LM393DGKR 的开路集电极输出（10 kΩ 上拉到 3V3）直接撤销许可并置位锁存器，不经过 ADC、I²C、CPU 或 FreeRTOS。
 
-UOC2 使用两个交叉 NAND，网络定义为：
+UOC2A/UOC2B（`SN74LVC1G00DBVR` ×2）的两只单路 NAND 门交叉耦合，网络定义为：
 
 ```text
 FAULT_Q   = NAND(OC_GOOD, FAULT_Q_N)
 FAULT_Q_N = NAND(FAULT_CLEAR_N, FAULT_Q)
-OC_LATCH_OK = NOT(FAULT_Q)
+OC_LATCH_OK = FAULT_Q_N = NOT(FAULT_Q)
 ```
 
 | 条件 | `FAULT_Q` | `OC_LATCH_OK` | driver |
@@ -130,11 +138,10 @@ OC_LATCH_OK = NOT(FAULT_Q)
 | 清除：`FAULT_CLEAR_N=0` 且 `OC_GOOD=1` | 0 | 1 | 恢复允许请求控制 |
 | 过流持续时清除 | 1 | 0 | 仍然关闭 |
 
-UOC3 `SN74LVC2G08DCUR` 两门 AND 的连接为：
+UOC3 `SN74LVC1G11DCKR` 单路 3 输入 AND 的连接为：
 
 ```text
-EN_REQ_OK       = DRIVER_EN_REQ AND OC_GOOD
-DRIVER_EN_SAFE  = EN_REQ_OK AND OC_LATCH_OK
+DRIVER_EN_SAFE  = DRIVER_EN_REQ AND OC_GOOD AND OC_LATCH_OK
 ```
 
 `DRIVER_EN_SAFE` 同时连接 UCC27624 U1/U2 的 ENA/ENB。GPIO40 只是请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、状态机确认安全且确认 comparator 已恢复（`OC_GOOD=1`）后，才输出低脉冲清除锁存；`OC_GOOD=0` 时不得发清除脉冲，否则交叉 NAND 在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。脉冲后由 GPIO42 确认锁存已释放；GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
@@ -193,7 +200,7 @@ $$I_{test}=\sqrt{\frac{2E_{AS}}{L}}=\sqrt{\frac{2\times2.3}{1\ \text{mH}}}=68\ \
 
 ## 8. 卡死脉冲与默认安全态
 
-正常焊接只能由 GPIO39 的 MCPWM 硬件 timer/operator/event 产生，禁止直接写 GPIO39 拉高形成焊接脉冲。MCPWM one-shot/事件结束负责正常脉宽；外部 `DRIVER_EN_SAFE`、UCC27624 UVLO、四路 EN 下拉和 fault latch 负责硬件许可。
+正常焊接只能由 GPIO39/GPIO15 的 MCPWM 硬件 timer/operator/event 产生 `WELD_PWM_A/B`，禁止直接写 GPIO 拉高形成焊接脉冲。联动模式两路使用同一 MCPWM 时间基准并配置相同动作，独立模式可分别配置；MCPWM one-shot/事件结束负责正常脉宽，外部 `DRIVER_EN_SAFE`、UCC27624 UVLO、四路 EN 下拉和 fault latch 负责硬件许可。
 
 覆盖的故障状态包括：
 

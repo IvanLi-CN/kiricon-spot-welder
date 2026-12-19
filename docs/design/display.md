@@ -35,7 +35,7 @@ FPC 12 pin 定义如下：
 | 1 | GND | 地 |
 | 2 | LEDK | 背光负极 |
 | 3 | LEDA | 背光正极 |
-| 4 | VDD | 逻辑电源 2.5–3.3 V，接 3V3_CTRL |
+| 4 | VDD | 逻辑电源 2.5–3.3 V，接 3V3 |
 | 5 | GND | 地 |
 | 6 | GND | 地 |
 | 7 | D/C | 数据/命令选择 |
@@ -65,13 +65,13 @@ FPC 12 pin 定义如下：
 
 ## 4. 背光：3V3 直驱 + 低边 MOSFET
 
-回路为 `3V3_CTRL → LEDA → 3×并联 LED → LEDK → Q_BL → R_BL 5.6 Ω → GND`。GPIO38 由 LEDC 产生至少 20 kHz PWM；`R_BL` 的物理上限提供失效安全，ADC1 GPIO7 负责平均电流测量。
+回路为 `3V3 → LEDA → 3×并联 LED → LEDK → Q_BL → R_BL 5.6 Ω → GND`。GPIO38 由 LEDC 产生至少 20 kHz PWM；`R_BL` 的物理上限提供失效安全，ADC1 GPIO7 负责平均电流测量。
 
 ### 4.1 结构与约束
 
 | 项 | 值 | 来源 |
 | --- | --- | --- |
-| 供电 | 3V3_CTRL 固定 3.3 V | [power.md](power.md) |
+| 供电 | 3V3 固定 3.3 V | [power.md](power.md) |
 | LED 电压 | 2.8 / 3.0 / 3.2 V（min/typ/max @60 mA） | 模块规格 |
 | 目标电流 | 60 mA 典型，90 mA 最大 | 模块规格 |
 | 调光 | GPIO38 / LEDC/PWM，≥20 kHz 低边斩波 | 本设计 |
@@ -81,7 +81,7 @@ FPC 12 pin 定义如下：
 
 ### 4.2 为什么把调光挪到 LED 支路
 
-3V3_CTRL 固定为 3.3 V，显示逻辑、ESP32、INA240 和 FUSB302B 不再随背光占空比改变。背光只在 LED 支路上斩波，SPI 电平、ADC 参考和控制器复位行为保持确定。
+3V3 固定为 3.3 V，显示逻辑、ESP32、INA240 和 FUSB302B 不再随背光占空比改变。背光只在 LED 支路上斩波，SPI 电平、ADC 参考和控制器复位行为保持确定。
 
 | 改动 | 收益 |
 | --- | --- |
@@ -105,7 +105,7 @@ Q_BL 可用 `AO3400A`（SOT-23，30 V）；栅极串 100 Ω 并配 100 kΩ 下�
 
 ```mermaid
 flowchart LR
-  V33["3V3_CTRL 3.3V"] --> LEDA["LEDA pin3"]
+  V33["3V3 3.3V"] --> LEDA["LEDA pin3"]
   LEDA --> D["3×白光 LED 并联"]
   D --> LEDK["LEDK pin2"]
   LEDK --> QBL["Q_BL AO3400A"]
@@ -152,13 +152,13 @@ $$I_{LED}=\frac{V_{sense}}{R_{BL}}\quad\Rightarrow\quad 1\ \text{LSB}\approx\fra
 
 ### 4.6 对 3V3 轨的影响
 
-背光为 20 kHz、峰值约 88.7 mA 的脉冲负载；LEDA 旁放置 1 µF X7R，3V3_CTRL 的输出电容与控制环承担负载瞬态，统一 3V3 设计见 [power.md](power.md)。采样窗口取整数个 PWM 周期以减少背光纹波进入 ADC；ESP32、INA240 和 FUSB302B 各自就地去耦。
+背光为 20 kHz、峰值约 88.7 mA 的脉冲负载；LEDA 旁放置 1 µF X7R，3V3 的输出电容与控制环承担负载瞬态，统一 3V3 设计见 [power.md](power.md)。采样窗口取整数个 PWM 周期以减少背光纹波进入 ADC；ESP32、INA240 和 FUSB302B 各自就地去耦。
 
 ### 4.7 轨内负载
 
 | 负载 | 接法 | 电流 |
 | --- | --- | ---: |
-| 屏逻辑 VDD | 直接接 3V3_CTRL | 8–10 mA |
+| 屏逻辑 VDD | 直接接 3V3 | 8–10 mA |
 | 背光支路 | LEDA → LED → Q_BL → R_BL | 0–88.7 mA |
 | 采样 RC | 1 kΩ + 470 nF | <0.5 mA |
 | **显示相关合计** | — | **约 89 mA 最大（背光支路）** |
@@ -185,9 +185,9 @@ $$I_{LED}=\frac{V_{sense}}{R_{BL}}\quad\Rightarrow\quad 1\ \text{LSB}\approx\fra
 | --- | --- |
 | FPC 连接器 | 12 pin，间距按模块实测，优先 0.5 mm ZIF |
 | SPI 走线 | SCK/MOSI 短、参考地连续、远离功率回路 |
-| 背光回路 | 3V3_CTRL → LEDA → Q_BL → R_BL → GND，89 mA 级走线留足余量 |
+| 背光回路 | 3V3 → LEDA → Q_BL → R_BL → GND，89 mA 级走线留足余量 |
 | 背光采样 | Q_BL 源极到 GPIO7 走短线，与 PWM gate 线分开 |
-| 屏 VDD | 与 MCU 同吃 3V3_CTRL，各自就近去耦 |
+| 屏 VDD | 与 MCU 同吃 3V3，各自就近去耦 |
 | 位置 | 远离母排、续流二极管和栅极功率环路 |
 | FPC 固定 | 弯折半径 ≥1 mm，不压在焊笔出口处 |
 
@@ -201,4 +201,4 @@ $$I_{LED}=\frac{V_{sense}}{R_{BL}}\quad\Rightarrow\quad 1\ \text{LSB}\approx\fra
 | 采样 RC 纹波 | 20 kHz 残余纹波 | 直接观察 GPIO7 模拟节点 |
 | 列/行偏移 | 列 34、行 0 是否成立 | 全屏填色观察边缘 |
 | SPI 上限 | 12 MHz 是否足够，24 MHz 是否稳定 | 逐步提频，观察花屏 |
-| 3V3_CTRL 轨 | Wi-Fi、刷屏、背光同时运行 | 不触发 brownout，纹波可接受 |
+| 3V3 轨 | Wi-Fi、刷屏、背光同时运行 | 不触发 brownout，纹波可接受 |

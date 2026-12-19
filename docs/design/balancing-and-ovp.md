@@ -27,7 +27,7 @@
 | 3A/3B → 3Y（9/10 → 8 脚） | `CHARGE_OK` | `3V3` | `TPS2553_EN` | 缓冲级，高有效驱动 TPS2553 EN |
 | 4A/4B → 4Y（12/13 → 11 脚） | `CHARGE_OK` | `3V3` | `BQ_CE_DRV` | 缓冲级，送 CE 接口级反相为低有效 |
 
-`CHARGE_REQ` 在方案 B 使用 ESP32 GPIO14，在方案 A/C 使用 CH32 `PA13`；均为高有效请求，外接 10 kΩ 下拉，复位或高阻时默认不请求充电；方案 B 的 GPIO15 改为 NC。`CHARGE_OK` 为高时，经第 3 门缓冲输出 `TPS2553_EN` 驱动 TPS2553 EN（高有效），经第 4 门缓冲输出 `BQ_CE_DRV`，再经 CE 接口级反相/电平转换拉低 BQ25792 CE（低有效）。任一单体报警为低时，`CHARGE_OK=0`，主充与辅助充同时被硬件关闭，不经过 MCU。74LVC08APW 只提供 AND，不提供反相；`BQ_CE_DRV` 不能直接接 CE，CE 接口级必须按 BQ25792 CE 规格实现反相并核定默认偏置。
+`CHARGE_REQ` 在方案 B 使用 ESP32 GPIO14，在方案 A/C 使用 CH32 `PA13`；均为高有效请求，外接 10 kΩ 下拉，复位或高阻时默认不请求充电；方案 B 的 GPIO15 用作 `WELD_PWM_B`。`CHARGE_OK` 为高时，经第 3 门缓冲输出 `TPS2553_EN` 驱动 TPS2553 EN（高有效），经第 4 门缓冲输出 `BQ_CE_DRV`，再经 CE 接口级反相/电平转换拉低 BQ25792 CE（低有效）。任一单体报警为低时，`CHARGE_OK=0`，主充与辅助充同时被硬件关闭，不经过 MCU。74LVC08APW 只提供 AND，不提供反相；`BQ_CE_DRV` 不能直接接 CE，CE 接口级必须按 BQ25792 CE 规格实现反相并核定默认偏置。
 
 `CELL1_OV_N`、`CELL2_OV_N` 同时独立送 ESP32 GPIO11/pin 16、GPIO12/pin 17，保留故障身份；这些 GPIO 只用于识别、记录和状态显示，不承担硬件停充。
 

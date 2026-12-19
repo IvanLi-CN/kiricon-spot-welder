@@ -7,10 +7,10 @@
 | 板卡 | 器件 | 职责 |
 | --- | --- | --- |
 | 用户交互板 | `ESP32-S3FH4R2` | 五向摇杆、SPI 屏幕、蜂鸣器、I²C 主机、ADC、PD policy、状态机和焊接控制请求 |
-| 功率板 | `UCC27624DGN` ×2、`FUSB302B10MPX`、INA240、TLV3501、故障锁存和许可逻辑 | PD PHY、功率侧采样、过流主关断、栅极驱动和功率回路 |
-| 板间连接 | 排线/板间连接器 | 传输控制逻辑、I²C、模拟测量、故障状态、3V3_CTRL 和回流地 |
+| 功率板 | `UCC27624DGN` ×2、`FUSB302B10MPX`、INA240、LM393DGKR、SN74LVC1G00DBVR ×2、SN74LVC1G11DCKR | PD PHY、功率侧采样、过流主关断、栅极驱动和功率回路 |
+| 板间连接 | 排线/板间连接器 | 传输控制逻辑、I²C、模拟测量、故障状态、3V3 和回流地 |
 
-ESP32-S3 的 GPIO 只产生请求和测量信号。千安级过流主关断由功率板上的 `TLV3501 → fault latch/permit → UCC27624 EN` 完成，不经过 ADC、CPU、I²C 或板间通信。
+ESP32-S3 的 GPIO 只产生请求和测量信号。千安级过流主关断由功率板上的 `LM393DGKR → fault latch/permit → UCC27624 EN` 完成，不经过 ADC、CPU、I²C 或板间通信。
 
 ## 2. ESP32-S3 职责
 
@@ -32,9 +32,9 @@ ESP32-S3 不负责单体过压最终切断或千安级过流主关断；软件�
 
 ### 3.1 冻结决定
 
-方案 B 保留 `USB Serial/JTAG` 作为主调试与恢复接口，因此 GPIO19/GPIO20 保留给 USB D−/D+；GPIO39–GPIO42 释放给功率控制。GPIO0、GPIO3、GPIO45、GPIO46 不分配给功能电路。GPIO26–GPIO32 不得复用，它们由 FH4R2 片内 Flash/PSRAM 使用。GPIO43/GPIO44 作为五向摇杆左右输入，方案 B 不引出 UART0。
+方案 B 保留 `USB Serial/JTAG` 作为主调试与恢复接口，因此 GPIO19/GPIO20 保留给 USB D−/D+；GPIO15、GPIO39–GPIO42 释放给功率控制。GPIO0、GPIO3、GPIO45、GPIO46 不分配给功能电路。GPIO26–GPIO32 不得复用，它们由 FH4R2 片内 Flash/PSRAM 使用。GPIO43/GPIO44 作为五向摇杆左右输入，方案 B 不引出 UART0。
 
-这是 `ESP32-S3FH4R2` QFN56 的正式 pin table。封装脚号来自 Espressif ESP32-S3 Series Datasheet v2.2 Table 2-1；数字外设使用 GPIO Matrix。`GPIO15` 未连接 32.768 kHz 晶振，现改为 NC；`GPIO16` 作为五向摇杆下输入。
+这是 `ESP32-S3FH4R2` QFN56 的正式 pin table。封装脚号来自 Espressif ESP32-S3 Series Datasheet v2.2 Table 2-1；数字外设使用 GPIO Matrix。`GPIO15` 未连接 32.768 kHz 晶振，改作 `WELD_PWM_B`；`GPIO16` 作为五向摇杆下输入。
 
 ### 3.2 完整 pin table
 
@@ -55,7 +55,7 @@ ESP32-S3 不负责单体过压最终切断或千安级过流主关断；软件�
 | 12 | 17 | `CELL2_OV_N` | ADC2_CH1 / 数字输入 | 外部保护级 4.7 kΩ 上拉；报警为低 |
 | 13 | 18 | `FUSB302_INT_N` | GPIO 输入，中断 | FUSB302B 开漏输出，4.7 kΩ 上拉 |
 | 14 | 19 | `CHARGE_REQ` | GPIO 输出，高有效请求 | 10 kΩ 外部下拉；复位不请求 |
-| 15 | 21 | `NC` | 不分配 | 不接外部电路 |
+| 15 | 21 | `WELD_PWM_B` | MCPWM 输出，UCC27624 U2 INA/INB（Q3/Q4） | 输入内部下拉；外部 10 kΩ 下拉，复位关闭 |
 | 16 | 22 | `JOY_DOWN_N` | GPIO 输入，低有效；RTC GPIO | 10 kΩ 外部上拉 |
 | 17 | 23 | `I2C_SDA` | I²C SDA，共 BQ25792/FUSB302B | 2.2 kΩ 上拉至 3V3 |
 | 18 | 24 | `I2C_SCL` | I²C SCL，共 BQ25792/FUSB302B | 2.2 kΩ 上拉至 3V3 |
@@ -75,7 +75,7 @@ ESP32-S3 不负责单体过压最终切断或千安级过流主关断；软件�
 | 36 | 41 | `LCD_DC` | GPIO 输出 | 10 kΩ 下拉，复位为命令态 |
 | 37 | 42 | `LCD_RST_N` | GPIO 输出，低有效 | 10 kΩ 外部上拉 |
 | 38 | 43 | `LCD_BL_PWM` | LEDC/PWM 输出 | 背光 MOS gate 外部下拉 |
-| 39 | 44 | `WELD_PWM` | MCPWM 输出 | UCC27624 输入内部下拉；外部保持关闭 |
+| 39 | 44 | `WELD_PWM_A` | MCPWM 输出，UCC27624 U1 INA/INB（Q1/Q2） | 输入内部下拉；外部 10 kΩ 下拉，复位关闭 |
 | 40 | 45 | `DRIVER_EN_REQ` | GPIO 输出，高有效请求 | 10 kΩ 外部下拉 |
 | 41 | 47 | `FAULT_CLEAR_N` | GPIO 输出，低脉冲清除故障 | 10 kΩ 外部上拉；默认不清除 |
 | 42 | 48 | `OC_FAULT_MON` | GPIO 输入 + MCPWM `FAULT0` | 外部锁存输出，10 kΩ 上拉；低表示故障 |
@@ -107,21 +107,24 @@ GPIO10、16、43、44、47 均不是启动绑带脚；GPIO0/3/45/46 保持不接
 ### 3.4 功率控制与故障逻辑
 
 ```text
-GPIO39 WELD_PWM ───────────────→ UCC27624 U1/U2 INA/INB
-GPIO40 DRIVER_EN_REQ ───────────→ SN74LVC2G08 gate 1
-OC_GOOD ────────────────────────→ SN74LVC2G08 gate 1
-OC_LATCH_OK ────────────────────→ SN74LVC2G08 gate 2
-SN74LVC2G08 gate 2 ─ DRIVER_EN_SAFE ─→ UCC27624 ENA/ENB
+GPIO39 WELD_PWM_A ─────────────→ UCC27624 U1 INA/INB（Q1/Q2）
+GPIO15 WELD_PWM_B ─────────────→ UCC27624 U2 INA/INB（Q3/Q4）
+GPIO40 DRIVER_EN_REQ ───────────→ SN74LVC1G11DCKR 3 输入与门
+OC_GOOD ────────────────────────→ SN74LVC1G11DCKR 3 输入与门
+OC_LATCH_OK ────────────────────→ SN74LVC1G11DCKR 3 输入与门
+SN74LVC1G11DCKR DRIVER_EN_SAFE ─→ UCC27624 ENA/ENB
 
-TLV3501 OUT = OC_GOOD
+LM393DGKR OUT = OC_GOOD（10 kΩ 上拉到 3V3；OC_SENSE/OC_REF 均经 1/2 衰减）
   normal = 1，overcurrent = 0
-OC_GOOD ────────────────────────→ SN74LVC2G00 latch set
-GPIO41 FAULT_CLEAR_N ───────────→ SN74LVC2G00 latch reset
-SN74LVC2G00 FAULT_Q_N = OC_LATCH_OK
+OC_GOOD ────────────────────────→ UOC2A（SN74LVC1G00DBVR）latch set
+GPIO41 FAULT_CLEAR_N ───────────→ UOC2B（SN74LVC1G00DBVR）latch reset
+UOC2B FAULT_Q_N = OC_LATCH_OK
 OC_LATCH_OK ────────────────────→ GPIO42 / MCPWM FAULT0
 ```
 
-两门 NAND 的状态定义为 `FAULT_Q = NAND(OC_GOOD, OC_LATCH_OK)`、`OC_LATCH_OK = NAND(FAULT_CLEAR_N, FAULT_Q)`。正常且已清除时 `FAULT_Q=0/OC_LATCH_OK=1`；过流时 `FAULT_Q=1/OC_LATCH_OK=0`；只有 comparator 恢复正常且 `FAULT_CLEAR_N` 产生低脉冲后才恢复许可；`OC_GOOD=0` 时不得发清除脉冲，否则交叉 NAND 在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。GPIO42 接收锁存后的低有效故障电平，不接 comparator 的窄原始脉冲。
+WELD_PWM_A/B 为两路独立 MCPWM 输出，分别驱动 U1（Q1/Q2）和 U2（Q3/Q4）；每颗 UCC27624 的 INA/INB 在本组内并联。联动模式下两路由同一 MCPWM timer/operator 事件配置为相同波形，独立模式下可分别设置脉冲；当前引脚预算只支持 A/B 两组独立，不是四只 MOSFET 逐只独立。
+
+两只 `SN74LVC1G00DBVR` 的交叉 NAND 门状态定义为 `FAULT_Q = NAND(OC_GOOD, OC_LATCH_OK)`、`OC_LATCH_OK = NAND(FAULT_CLEAR_N, FAULT_Q)`。正常且已清除时 `FAULT_Q=0/OC_LATCH_OK=1`；过流时 `FAULT_Q=1/OC_LATCH_OK=0`；只有 comparator 恢复正常且 `FAULT_CLEAR_N` 产生低脉冲后才恢复许可；`OC_GOOD=0` 时不得发清除脉冲，否则交叉 NAND 在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。GPIO42 接收锁存后的低有效故障电平，不接 comparator 的窄原始脉冲。
 
 ### 3.5 ADC 预算
 
@@ -133,13 +136,13 @@ OC_LATCH_OK ────────────────────→ GPIO
 - GPIO19/20 作为 USB Serial/JTAG 主恢复路径；GPIO39–42 的 JTAG 复用由固件释放后用于功率控制。
 - 方案 B 不引出 UART0；GPIO43/44 用于摇杆左右，不再作为下载或日志接口。
 - UCC27624 的 ENA/ENB 内部上拉不能作为安全默认态；`DRIVER_EN_SAFE` 必须有外部下拉，且 UCC27624 VDD UVLO 时输出保持低。
-- GPIO40 只是请求；`DRIVER_EN_SAFE` 还必须经过 `OC_GOOD` 和 `OC_LATCH_OK` 两级外部逻辑。
+- GPIO40 只是请求；`DRIVER_EN_SAFE` 还必须经过 `SN74LVC1G11DCKR` 对 `DRIVER_EN_REQ`、`OC_GOOD`、`OC_LATCH_OK` 的三输入与逻辑。
 
 ## 4. ADC 与波形边界
 
 `ISENSE_AMP` 独占 ADC1 continuous DMA，焊接窗口内以 100 kSPS 采集。其他 ADC1 通道采用低速 pattern，不得改变高速电流通道的 DMA 配置。采样只用于电流/能量计算、状态联锁和诊断；外部 comparator 仍是过流主关断。
 
-GPIO39 使用 MCPWM 硬件 timer/operator/event 产生单次波形；预焊、间隔和主焊段不得依赖普通任务延时、软件忙等或 GPIO 翻转。GPIO40 只是 `DRIVER_EN_REQ`，真正的 `DRIVER_EN_SAFE` 在功率板由硬件许可逻辑生成。
+GPIO39/GPIO15 的 `WELD_PWM_A/B` 使用 MCPWM 硬件 timer/operator/event 产生单次波形；联动模式下两路使用同一 MCPWM 时间基准并配置相同动作，独立模式下可分别配置；预焊、间隔和主焊段不得依赖普通任务延时、软件忙等或 GPIO 翻转。GPIO40 只是 `DRIVER_EN_REQ`，真正的 `DRIVER_EN_SAFE` 在功率板由硬件许可逻辑生成。
 
 GPIO42 接收功率板持续有效的 `OC_FAULT_MON`，配置 MCPWM `FAULT0` 作为二级 one-shot/force-low。GPIO41 只有在波形停止、GPIO40 已撤销、MCPWM 已停止且确认 `OC_GOOD=1` 后才允许输出故障清除脉冲；`OC_GOOD=0` 时不得清除，否则交叉 NAND 在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。脉冲结束后读取 GPIO42 确认故障已释放；若仍为低，不得重试或继续焊接。
 
@@ -151,15 +154,7 @@ GPIO19/20 作为 USB Serial/JTAG，走用户交互板的独立 USB-C 调试口�
 
 I²C 总线只由当前装配方案的 MCU 驱动。方案 A 与方案 B 使用静态 BOM/DNI 或 `0 Ω` 配置选择 I²C 主机，CH32M030、ESP32-C3 和 ESP32-S3 不会同时成为活动主机。未选方案的上拉、复位、INT、采样和功率控制路径断开或保持安全状态。
 
-板间连接器包含：
-
-- `I2C_SDA`、`I2C_SCL` 和相邻地回流；
-- `FUSB302_INT_N`；
-- `CHARGE_REQ`；
-- `WELD_PWM`、`DRIVER_EN_REQ`、`FAULT_CLEAR_N`；
-- `OC_FAULT_MON`、`ISENSE_AMP`、`CONTACT_SENSE` 和其他已确认模拟测量；
-- `CELL1_OV_N`、`CELL2_OV_N`；
-- `3V3_CTRL`、`AGND_SENSE` 和控制地。
+板间连接器的完整网络、方向和端点以 [板对板连接器网络](board-to-board.md) 为唯一来源；本方案包含电源/地、I²C/PD 中断、模拟采样、充电/过压状态以及焊接控制网络。
 
 原始 `WELD_DRAIN`、功率源极 Kelvin、高阻分压节点、INA240 输入和 `OC_REF` 不跨越板间连接器。
 
@@ -180,11 +175,12 @@ ESP32-S3 的 watchdog、MCPWM fault 和软件状态机不能替代功率板的 c
 - ESP32-S3 上电、复位、brownout、下载和未初始化期间四路栅极保持关闭；
 - ADC1 GPIO1 continuous DMA 连续采样无丢点，INA240 blanking 和校准有效；
 - MCPWM 单次预焊/间隔/主焊波形不重复、不延长；
-- `TLV3501 → permit → UCC27624 EN` 主关断不依赖 ESP32-S3；
+- `WELD_PWM_A/B` 在联动模式下同步、独立模式下互不影响，两路在复位/掉电时均为低；
+- `LM393DGKR → 锁存/SN74LVC1G11 permit → UCC27624 EN` 主关断不依赖 ESP32-S3；
 - `OC_FAULT_MON` 能触发 MCPWM 二级封锁并保持故障显示；
 - I²C、FUSB302 attach、PDO、Request、Accept/PS_RDY、detach 和 Hard Reset 正常；
 - USB 调试、I²C、模拟测量和故障信号在焊接干扰下满足完整性要求；
-- 屏幕、五向摇杆、蜂鸣器和功率控制同时工作时 3V3_CTRL 不 brownout；
+- 屏幕、五向摇杆、蜂鸣器和功率控制同时工作时 3V3 不 brownout；
 - `GATE_VCC` 单发及连续焊接不跌出 UCC27624 UVLO。
 
 ## 8. 依据

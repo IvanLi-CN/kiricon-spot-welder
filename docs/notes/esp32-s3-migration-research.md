@@ -18,12 +18,12 @@
 | 慢速 ADC | GPIO2/4/5/6/7/8/9 |
 | PD 中断 | GPIO13 `FUSB302_INT_N` |
 | 共用 I²C | GPIO17 SDA、GPIO18 SCL |
-| 焊接波形 | GPIO39 `WELD_PWM` |
+| 焊接波形 | GPIO39 `WELD_PWM_A`、GPIO15 `WELD_PWM_B` |
 | driver 请求 | GPIO40 `DRIVER_EN_REQ` |
 | fault 清除 | GPIO41 `FAULT_CLEAR_N` |
 | 锁存 fault | GPIO42 `OC_FAULT_MON` + MCPWM FAULT0 |
 | 外部 driver | `UCC27624DGN` ×2 |
-| 过流链路 | `TLV3501AIDBVR` → `SN74LVC2G00DCUR`/`SN74LVC2G08DCUR` |
+| 过流链路 | `LM393DGKR` → `SN74LVC1G00DBVR` ×2 / `SN74LVC1G11DCKR` |
 | 栅极电源 | `TPS61089RNR`，目标 10 V `GATE_VCC` |
 
 封装脚和复位安全态只以 [mcu-b.md](../design/mcu-b.md) 为准。
@@ -43,12 +43,12 @@ MCPWM fault 输入经过 GPIO Matrix 同步，不能把任意窄 comparator 脉�
 ## 5. 外部保护链路
 
 ```text
-INA240A1 → TLV3501AIDBVR OC_GOOD
-                         ├→ SN74LVC2G08DCUR DRIVER_EN_SAFE → UCC27624 EN
-                         └→ SN74LVC2G00DCUR OC_LATCH_OK → GPIO42 / MCPWM FAULT0
+INA240A1 → OC_SENSE 1/2 分压 → LM393DGKR OC_GOOD
+                                      ├→ SN74LVC1G11DCKR DRIVER_EN_SAFE → UCC27624 EN
+                                      └→ SN74LVC1G00DBVR ×2 SR latch → OC_FAULT_MON → GPIO42 / MCPWM FAULT0
 ```
 
-UCC27624 的 EN、输入和栅极回路必须有外部安全默认态、UVLO、下拉、独立栅极电阻、栅源钳位和 Kelvin 回流。ESP32 GPIO 只输出 3.3 V 逻辑 PWM/请求，不直接连接 MOSFET 高压栅极。
+`LM393DGKR` 使用 3V3 供电、开路集电极输出和 10 kΩ 上拉，`OC_SENSE` 与 `OC_REF` 均经 1/2 衰减后送入比较器；UCC27624 的 EN、输入和栅极回路必须有外部安全默认态、UVLO、下拉、独立栅极电阻、栅源钳位和 Kelvin 回流。ESP32 GPIO 只输出 3.3 V 逻辑 PWM/请求，不直接连接 MOSFET 高压栅极。
 
 ## 6. FUSB302B 分工
 
