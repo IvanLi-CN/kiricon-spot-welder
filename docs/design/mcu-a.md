@@ -248,7 +248,7 @@ Vin ── Rtop ──┬── Rbottom ── AGND
 | 功能 | 引脚 | 设计 | 注意点 |
 | --- | --- | --- | --- |
 | 温度采样 `NTC_SENSE` | `PA14` pin 3 / `ADC_IN9` | 10 kΩ 上拉到 `3V3`，10 kΩ B=3950 NTC 到 `AGND`；25 °C 1.65 V，80 °C 0.372 V，−40 °C 3.22 V | 芯片没有可读的内部温度传感器；NTC 开路按饱和故障处理；上拉电阻用 1%；固件保持 `ISP1_SEL_IO=0`、`QDET1_EN=0`，使 `ADC_IN9` 选 PA14 引脚 |
-| 接触检测 `CONTACT_SENSE` | `PA7` pin 30 / `ADC_IN2` | 47 kΩ / 43 kΩ 分压，5.9 V → 2.819 V | 焊笔与工件接触确认，不是电流测量；阈值 1.0 V 对应漏极约 2.1 V，与 100 kΩ 下拉兼容 |
+| 接触检测 `CH32_CONTACT_SENSE` | `PA7` pin 30 / `ADC_IN2` | 47 kΩ / 43 kΩ 分压，5.9 V → 2.819 V | 焊笔与工件接触确认，不是电流测量；阈值 1.0 V 对应漏极约 2.1 V，与 100 kΩ 下拉兼容 |
 
 拓扑：
 
@@ -294,7 +294,7 @@ CMP2（N 端：内部 4-bit DAC）──► TIM1 刹车输入（由 CMP2_BK_EN=1
 
 驱动计算：单管 $Q_g\approx230\text{ nC}$，每组两只并联约 460 nC；按 MV 输出典型源电流 50 mA、灌电流 110 mA，开通 $460\text{ n}/50\text{ m}\approx9.2\ \mu\text{s}$，关断 $\approx4.2\ \mu\text{s}$。2.2 Ω 栅极电阻在 50 mA 下只降 0.11 V，不决定开关速度，作用是阻尼振铃和抑制组内不均流；真正的速度由 CH32 预驱电流能力决定。
 
-设计：`TIM1` 用 `CH1N/CH2N` 在 `PB8/PB10` 产生两路低边栅极控制波形，`CC1NE/CC2NE=1`，单次预焊、间隔和主焊事件由硬件定时器产生，不使用任务延时。`TIM1_BDTR` 配置 `BKE=1`、`BKP=1`（高有效）、`AOE=0`、`OIS1N=OIS2N=0`；刹车时 `MOE` 异步清零，`GATE_A/GATE_B` 强制为低，且不会在下一个更新事件自动重开。`AFIO_PCFR1.TIM1_RM=000` 把外部 BKIN 映射到未键合 `PA15`，并配置 `PA15` 内部下拉，避免浮空误触发；`PA13` 用作 `CHARGE_REQ`，不得映射到 TIM1 BKIN。刹车只由 `CMP2` 经 `CMP2_BK_EN=1` 使能的片内通路触发。
+设计：`TIM1` 用 `CH1N/CH2N` 在 `PB8/PB10` 产生两路低边栅极控制波形，`CC1NE/CC2NE=1`，单次预焊、间隔和主焊事件由硬件定时器产生，不使用任务延时。`TIM1_BDTR` 配置 `BKE=1`、`BKP=1`（高有效）、`AOE=0`、`OIS1N=OIS2N=0`；刹车时 `MOE` 异步清零，`GATE_A/GATE_B` 强制为低，且不会在下一个更新事件自动重开。`BKE=1` 用于使能 `TIM1` 刹车功能，供 `CMP2_BK_EN=1` 的片内通路使用；外部 `TIM1_BKIN` 不引出，`AFIO_PCFR1.TIM1_RM=000` 只把外部 BKIN 的 mux 落在未键合 `PA15` 并配置内部下拉，防止浮空误触发，这不是引脚分配，也不形成 `TIM1_BKIN_EXT` 网络。`PA13` 用作 `CHARGE_REQ`，不得映射到 `TIM1` BKIN。刹车只由 `CMP2` 经 `CMP2_BK_EN=1` 使能的片内通路触发。
 
 过流刹车只使用 CH32M030 片上资源：`ISP_CTLR` 配置 `ISP1_EN=1`、`ISP1_NSEL=1`（负端 VSS）、`ISP1_GAIN=00`（×4）、`ISP1_VFBIAS=0`（0.55 V）、`ISP1_SEL_IO=0`（不占用 `ADC_IN9`，`PA14` 仍作 NTC 输入）；`QII_CFGR` 配置 `QII2_AE=1`、`QII2_CHPSEL=10`（P 端 ISP1 输出）、`QII2_CHNSEL=10`（N 端内部 4-bit DAC）、`QII2_DACEN=1`；`CMP_CTLR.CMP2_BK_EN=1` 把 `CMP2` 输出在片内接到 TIM1 刹车输入。不装配外部 comparator、故障锁存器或 driver permit 器件，也不经过 `PA13`；`PA13` 已分配为 `CHARGE_REQ`。`CMP3` 不使用。
 
@@ -368,7 +368,7 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | 27 | PB0 | `USB_DP` | USBFS `UDP`，接 USB-C D+ | 串联匹配电阻/ESD，按 USB 差分规则布线 |
 | 28 | PB1 | `USB_DM` | USBFS `UDM`，接 USB-C D− | 串联匹配电阻/ESD，按 USB 差分规则布线 |
 | 29 | PA4 | `MID_V_SENSE` | `ADC_IN5` | 分压/RC 后输入；与 PA6 内部短接，PA6 不单独使用 |
-| 30 | PA7 | `CONTACT_SENSE` | `ADC_IN2` | 分压/RC 后输入 |
+| 30 | PA7 | `CH32_CONTACT_SENSE` | `ADC_IN2` | 分压/RC 后输入 |
 | 31 | PA8 | `ISENSE_AMP` | `ADC_IN7` / `ISN1`，外部 INA240 输出 | 单端 ADC 采样；`ISP1_NSEL=VSS`，PA8 不接 OPA3 负端 |
 | 32 | ISP1 | `ISENSE_CMP` | ISP1 正输入，接 INA240 经 47 kΩ/10 kΩ 衰减 | 与 `PA8` 同源；OPA3 ×4、VF=0.55 V → `CMP2_P` |
 | EP | GND | `GND` | 裸露焊盘 | 接地并按功率/模拟回流规则布局 |

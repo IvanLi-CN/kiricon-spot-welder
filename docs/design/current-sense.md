@@ -1,6 +1,6 @@
 # 电流采样与自校准
 
-本文的 INA240 功率侧采样为共用设计基线；本文中的硬件过流保护拓扑（`LM393DGKR`、锁存、permit、`UCC27624`）以及 ESP32-S3 GPIO、ADC 与板间 MCU 信号映射只适用于方案 B。方案 A 的采样控制器与片上 `CMP2 → TIM1` 过流刹车见 [mcu-a.md](mcu-a.md)。
+本文的 INA240 功率侧采样为共用设计基线；本文中的硬件过流保护拓扑（`LM393DGKR`、锁存、permit、`UCC27624`）以及 ESP32-S3 GPIO、ADC 与板间 MCU 信号映射只适用于方案 B。方案 A/C 的采样控制器与片上 `CMP2 → TIM1` 过流刹车见本文 §2.1 和 [mcu-a.md](mcu-a.md)。
 
 ## 1. 为什么需要
 
@@ -62,12 +62,44 @@ INA240、LM393DGKR、SN74LVC1G00DBVR ×2、SN74LVC1G11DCKR 和 UCC27624 属于�
                                                                               MCU PCB GPIO42/MCPWM FAULT0
 
 MCU PCB → 板对板 → 功率 PCB：GPIO39 WELD_PWM_A、GPIO15 WELD_PWM_B、GPIO40 DRIVER_EN_REQ、GPIO41 FAULT_CLEAR_N
-功率 PCB → 板对板 → MCU PCB：GPIO5 CONTACT_SENSE（触点检测），另有 ISENSE_AMP、OC_FAULT_MON
+功率 PCB → 板对板 → MCU PCB：GPIO5 ESP32_CONTACT_SENSE（触点检测），另有 ISENSE_AMP、OC_FAULT_MON
 ```
 
 功率 PCB 放置 INA240A1、输入分压/滤波、OC_SENSE/OC_REF 的 1/2 衰减、LM393DGKR、OC_REF、SR latch、permit logic 和 UCC27624；过流主关断在功率板本地闭环。板对板连接器传输的网络以 [板对板连接器网络](board-to-board.md) 为准；功率板只发送已放大或已分压的信号、状态和控制请求，不承载原始开关节点或 INA240 输入。
 
-固定 MCU 信号映射以 [mcu-b.md](mcu-b.md) 为准：`ISENSE_AMP` → ESP32 GPIO1/ADC1_CH0（100 kSPS DMA），`OC_FAULT_MON` → GPIO42/MCPWM FAULT0，`CONTACT_SENSE` → GPIO5/ADC1_CH4，`WELD_PWM_A` → GPIO39，`WELD_PWM_B` → GPIO15，`DRIVER_EN_REQ` → GPIO40，`FAULT_CLEAR_N` → GPIO41。其他模拟测点仅在传感器与 MCU 不在同一块 PCB 时跨板传输；实际跨板网络以 [板对板连接器网络](board-to-board.md) 为准，不得默认为本地信号。
+固定 MCU 信号映射以 [mcu-b.md](mcu-b.md) 为准：`ISENSE_AMP` → ESP32 GPIO1/ADC1_CH0（100 kSPS DMA），`OC_FAULT_MON` → GPIO42/MCPWM FAULT0，`ESP32_CONTACT_SENSE` → GPIO5/ADC1_CH4，`WELD_PWM_A` → GPIO39，`WELD_PWM_B` → GPIO15，`DRIVER_EN_REQ` → GPIO40，`FAULT_CLEAR_N` → GPIO41。其他模拟测点仅在传感器与 MCU 不在同一块 PCB 时跨板传输；实际跨板网络以 [板对板连接器网络](board-to-board.md) 为准，不得默认为本地信号。
+
+### 2.1 方案 A/C 的采样与比较分支
+
+方案 A/C 的 INA240 与 CH32 同处功率/控制板，`ISENSE_AMP` 和 `ISENSE_CMP` 都留在本板，不经过板对板连接器：
+
+```text
+INA240A1 OUT ──┬── 100 Ω ──┬──► CH32 PA8 / ADC_IN7（ISENSE_AMP）
+               │           └── 1 nF ── AGND
+               │
+               └── 47 kΩ ──┬── 10 kΩ ── AGND
+                            ├── 100 pF ── AGND
+                            └──► CH32 ISP1 pin 32（ISENSE_CMP）
+                                      │
+                                      ▼
+                         OPA3（×4，VF=0.55 V）──► CMP2_P ─┐
+                         内部 4-bit DAC ────────► CMP2_N ─┴─► CMP2 比较器
+                                                                  │
+                                                           CMP2_BK_EN=1（片内）
+                                                                  │
+                                                                  ▼
+                                                     TIM1 刹车输入（内部 TIM1_BKIN）
+                                                                  │
+                                                                  ▼
+                                          TIM1_CH1N / TIM1_CH2N（PB8 / PB10）
+                                                                  │
+                                                                  ▼
+                                          GATE_A / GATE_B 强制为低，MOE=0
+```
+
+`ISENSE_CMP` 是 `47 kΩ` 串联电阻与 `10 kΩ` 下臂、`100 pF` 滤波电容分压后的节点，进入 `ISP1 pin 32`；它不进入 ADC。`ISP1` 内部经 `OPA3`（`NSEL=VSS`、×4、`VF=0.55 V`）送到 `CMP2_P`，`CMP2_N` 接内部 4-bit DAC。`CMP2` 输出通过 `CMP2_BK_EN=1` 接到 `TIM1` 的片内刹车输入，`TIM1` 的 `CH1N/CH2N` 在 `PB8/PB10` 输出 `GATE_A/GATE_B`；刹车时 `MOE` 异步清零，两路输出强制为低，`AOE=0` 不自动重开。
+
+方案 B 没有 `ISENSE_CMP`，方案 B 使用 `OC_SENSE → 1/2 分压 → LM393DGKR`。详细寄存器与阈值见 [mcu-a.md](mcu-a.md) 3.5、3.8。
 
 测量对象是 **4 只 MOSFET 并联后的 $V_{DS}$**，用已知的 $R_{DS(on)}$ 反推电流：
 
@@ -92,6 +124,25 @@ $I=\frac{V_{DS}}{R_{DS(on)}}$
 | 失调 | ±25 µV max |
 | 共模范围 | −4 V 至 80 V |
 | CMRR | 132 dB |
+
+### 3.1.1 INA240A1PWR 引脚连接
+
+按 `INA240A1PWR`（PW/TSSOP-8）锁定封装和引脚：
+
+| 引脚 | 名称 | 连接 |
+| ---: | --- | --- |
+| 1 | NC | 接 `GND_PWR_SENSE_REF`，按数据手册要求不要悬空 |
+| 2 | IN+ | 接 `RDP/RDN` 分压中点，来自 `WELD_DRAIN` Kelvin |
+| 3 | IN− | 接 `RSP/RSN` 分压中点，来自 MOSFET 源极 Kelvin / `GND_PWR` |
+| 4 | GND | 接 `GND_PWR_SENSE_REF` |
+| 5 | VS | 接 `3V3`，就近放 100 nF 到 pin 4 |
+| 6 | REF2 | 接 `GND_PWR_SENSE_REF` |
+| 7 | REF1 | 接 `GND_PWR_SENSE_REF` |
+| 8 | OUT | 接 `ISENSE_AMP`，同时在功率板上分叉到 `OC_SENSE`（方案 B）或 `ISENSE_CMP`（方案 A/C） |
+
+`REF1` 和 `REF2` 都接地，输出为单向、地参考信号。`GND_PWR_SENSE_REF` 不是临时网络，而是功率板本地的模拟参考网：它连接 `RDN/RSN` 分压下臂、INA240 的 `GND`、`REF1`、`REF2`、`NC` 和 `VS` 去耦回流，不连接其他芯片。它必须在功率源极 Kelvin/`GND_PWR` 星点单点汇入功率地，不能在 MCU 板或板对板连接器上另接地；`VS` 去耦和 INA240 的 GND 都必须回到这个参考点。
+
+注意：`INA240A1` 的 D（SOIC-8）封装引脚排列与 PW（TSSOP-8）不同；如果 PCB 使用 SOIC-8，必须按数据手册重新映射，不能沿用本表。
 
 ### 3.2 INA240 输入分压
 
@@ -124,7 +175,7 @@ INA240A1、四个输入分压电阻和 INA240 输入滤波元件全部放在功�
 
 功率板上的布局顺序为：MOSFET Kelvin 取样点 → RDP/RSP 串联输入电阻 → 两路匹配的 Rtop/Rbottom 分压节点 → INA240 IN+/IN−。两路输入走线等长、紧耦合、远离栅极和续流回路；输入滤波电容紧贴 INA240 引脚，INA240 的 VS 去耦也放在功率板上紧贴电源引脚。
 
-板对板连接器只传输 [板对板连接器网络](board-to-board.md) 表格定义的网络：已放大的电流/触点/分压模拟信号、故障状态、控制逻辑、I²C 和低噪声电源。每条高速信号都应安排相邻地回流针脚；`3V3` 由功率板送至 MCU 板，`AGND_SENSE` 与 `GND` 分开回流。`CONTACT_SENSE` 是功率板上的触点检测分压输出，接 ESP32 GPIO5/ADC1_CH4，不属于 INA240 电流测量输入。不要把 `WELD_DRAIN`、功率源极、原始 IN+/IN−、高阻分压节点或 `OC_REF` 引到 MCU PCB；这些节点在高 $di/dt$ 环境下会把功率瞬态带入 MCU 板。
+板对板连接器只传输 [板对板连接器网络](board-to-board.md) 表格定义的网络：已放大的电流/触点/分压模拟信号、故障状态、控制逻辑、I²C 和低噪声电源。每条高速信号都应安排相邻地回流针脚；`3V3` 由功率板送至 MCU 板，`AGND_SENSE` 与 `GND` 分开回流。`ESP32_CONTACT_SENSE` 是功率板上的方案 B 触点检测分压输出，接 ESP32 GPIO5/ADC1_CH4，不属于 INA240 电流测量输入。不要把 `WELD_DRAIN`、功率源极、原始 IN+/IN−、高阻分压节点或 `OC_REF` 引到 MCU PCB；这些节点在高 $di/dt$ 环境下会把功率瞬态带入 MCU 板。
 
 MCU PCB 只放置 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0 之间的可选小 RC/串联电阻，并将其放在 ADC 引脚附近；不在 MCU PCB 上重新分压或重新放大。ADC 参考地从连接器的 `AGND_SENSE` 进入 MCU 模拟地，再按 MCU 板的单点接地规则连接，不能使用功率大电流回流路径作为 ADC 回流。LM393DGKR、`OC_REF`、SN74LVC1G00DBVR ×2 和 SN74LVC1G11DCKR 均放在功率 PCB 上，紧靠 INA240 输出和 UCC27624 的 EN 许可输入；INA240 输出在功率板上分为进入 LM393DGKR 的本地短支路和送往 MCU 板的 `ISENSE_AMP` 支路，不能先跨板再返回功率板做比较。全部跨板信号以 [板对板连接器网络](board-to-board.md) 为准，并为每条高速逻辑线安排相邻地回流针脚。
 
@@ -168,7 +219,7 @@ ESP32-S3 ADC 原始结果为 12 bit，内部参考电压典型值 1.1 V、芯片
 | GPIO1 / ADC1_CH0 `ISENSE_AMP` | INA240 OUT，2500 A → 2.8125 V | `ATTEN3` | 0–2.8125 V；范围余量 87.5 mV | 0.708 mV | 可测，但必须校准并验证过载/瞬态；不承担硬关断 |
 | GPIO2 / ADC1_CH1 `PACK_V_SENSE` | 150 kΩ / 100 kΩ，6.3 V → 2.52 V | `ATTEN3` | 0–2.52 V；范围余量 380 mV | 0.708 mV | 通过缓冲、RC 和输入钳位后可用 |
 | GPIO4 / ADC1_CH3 `MID_V_SENSE` | 150 kΩ / 100 kΩ，3.15 V → 1.26 V | `ATTEN3` | 0–1.26 V | 0.708 mV | 与总压使用同一校准模型；可改 `ATTEN2` 以收窄范围 |
-| GPIO5 / ADC1_CH4 `CONTACT_SENSE` | 200 kΩ / 100 kΩ，5.9 V → 1.967 V | `ATTEN3` | 0–1.967 V | 0.708 mV | 阈值 1.0 V 对应漏极约 3.0 V；需验证源阻抗/缓冲 |
+| GPIO5 / ADC1_CH4 `ESP32_CONTACT_SENSE` | 200 kΩ / 100 kΩ，5.9 V → 1.967 V | `ATTEN3` | 0–1.967 V | 0.708 mV | 阈值 1.0 V 对应漏极约 3.0 V；需验证源阻抗/缓冲 |
 | GPIO6 / ADC1_CH5 `NTC_SENSE` | 10 kΩ NTC（B=3950）接地、10 kΩ 上拉至 3V3 | `ATTEN3` | 25 °C: 1.65 V；80 °C: 0.372 V；−40 °C: 3.22 V | 0.708 mV | 80 °C 阈值在范围内；冷端超过 ATTEN3 校准范围但低于 3.3 V，须明确限定运行温度并检测饱和/开路 |
 | GPIO7 / ADC1_CH6 `BL_ISENSE` | 5.6 Ω；目标 60 mA → 0.336 V，物理上限 88.7 mA → 0.497 V | `ATTEN0` | 0–0.497 V | 0.208 mV | 0–0.85 V 范围足够，保留低端分辨率 |
 | GPIO8 / ADC1_CH7 `GATE_VCC_SENSE` | 当前文档未定义分压器；建议 390 kΩ / 100 kΩ，10 V → 2.041 V | `ATTEN3` | 推荐网络 0–2.041 V | 0.708 mV | 电阻值是本次建议，未确认原理图前不能作为已选定器件 |

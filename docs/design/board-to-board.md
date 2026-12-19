@@ -12,7 +12,7 @@
 | `ISENSE_AMP` | — | 功率板 → 交互板，焊接电流采样 |
 | `PACK_V_SENSE` | — | 功率板 → 交互板，电容组总压采样 |
 | `MID_V_SENSE` | — | 功率板 → 交互板，电容组中点电压采样 |
-| `CONTACT_SENSE` | — | 功率板 → 交互板，焊针接触检测 |
+| `ESP32_CONTACT_SENSE` | — | 功率板 → 交互板，焊针接触检测 |
 | `NTC_SENSE` | — | 功率板 → 交互板，温度采样 |
 | `GATE_VCC_SENSE` | — | 功率板 → 交互板，栅极驱动电源电压采样 |
 | `VBUS_SENSE` | — | 功率板 → 交互板，USB VBUS 电压采样 |

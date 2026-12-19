@@ -45,7 +45,7 @@ ESP32-S3 不负责单体过压最终切断或千安级过流主关断；软件�
 | 2 | 7 | `PACK_V_SENSE` | ADC1_CH1，低速 | 模拟输入，无外部上拉 |
 | 3 | 8 | `NC_STRAP3` | 不分配 | 不接分压器，避免影响 boot strap |
 | 4 | 9 | `MID_V_SENSE` | ADC1_CH3，低速 | 模拟输入，无外部上拉 |
-| 5 | 10 | `CONTACT_SENSE` | ADC1_CH4，1 ms 轮询 | 模拟输入，无外部上拉 |
+| 5 | 10 | `ESP32_CONTACT_SENSE` | ADC1_CH4，1 ms 轮询 | 模拟输入，无外部上拉 |
 | 6 | 11 | `NTC_SENSE` | ADC1_CH5，低速 | 模拟输入，无外部上拉 |
 | 7 | 12 | `BL_ISENSE` | ADC1_CH6，低速 | 模拟输入，无外部上拉 |
 | 8 | 13 | `GATE_VCC_SENSE` | ADC1_CH7，低速 | 模拟输入，无外部上拉 |

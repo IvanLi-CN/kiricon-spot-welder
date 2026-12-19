@@ -84,9 +84,6 @@ Q1_KS..Q4_KS ── GND_KELVIN ── GND_STAR ── GND_PWR/PACK_N
 
 WELD_DRAIN ── D_FW1..D_FW10 阳极；D_FW1..D_FW10 阴极 ── PACK_P
 
-WELD_DRAIN ── 200 kΩ ──┬── 100 kΩ ── AGND
-                       └── CONTACT_SENSE → ESP32 GPIO5/ADC1_CH4
-
 WELD_DRAIN Kelvin ── RDP 1.00 kΩ ──┬── INA240 IN+
                                     └── RDN 1.00 kΩ ── GND_PWR_SENSE_REF
 MOSFET source Kelvin ── RSP 1.00 kΩ ──┬── INA240 IN−
@@ -100,7 +97,7 @@ INA240 OUT ── OC_SENSE → 1/2 分压 → LM393DGKR +IN（功率 PCB 本地�
 
 续流二极管为 10 只 `D_FW1`–`D_FW10`（SB2060L，TO-277，背面焊片为阴极）：阳极全部接 `WELD_DRAIN`，阴极焊片全部接 `PACK_P`。MOSFET 关断瞬间，焊接回路电感电流经 `WELD_DRAIN → D_FWx → PACK_P → 焊笔/工件 → WELD_DRAIN` 续流，不经过电容组或已关断的 MOSFET；二极管极性不能反接。
 
-触点检测分压网络不是 MOSFET 的功率采样电阻；`CONTACT_SENSE` 只做接触确认，详细取值和布局见 [current-sense.md](current-sense.md)。电流测量的 INA240 则单独以 `WELD_DRAIN` 与功率源极 Kelvin 点作差分输入，不能把接触检测电阻当作电流分流器。INA240 及其两路输入分压、LM393DGKR、OC_REF、故障锁存和 driver permit 均放在功率 PCB；跨板网络以 [板对板连接器网络](board-to-board.md) 为准，只有已放大/已分压的采样信号、状态和控制/电源网络通过板对板连接器到 ESP32 控制 PCB。
+触点检测分压网络不是 MOSFET 的功率采样电阻；对应方案的 `CH32_CONTACT_SENSE` 或 `ESP32_CONTACT_SENSE` 只做接触确认，完整拓扑、取值和布局见 [触发与联锁](trigger-and-interlock.md) §3.2。电流测量的 INA240 则单独以 `WELD_DRAIN` 与功率源极 Kelvin 点作差分输入，不能把接触检测电阻当作电流分流器。INA240 及其两路输入分压、LM393DGKR、OC_REF、故障锁存和 driver permit 均放在功率 PCB；跨板网络以 [板对板连接器网络](board-to-board.md) 为准，只有已放大/已分压的采样信号、状态和控制/电源网络通过板对板连接器到 ESP32 控制 PCB。
 
 ## 5. 栅极负载与驱动能力
 
