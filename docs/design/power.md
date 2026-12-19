@@ -12,7 +12,7 @@
 | 必须支持 | **5 V 输入也要能工作**，但充电时间和 gate boost 余量需单独验证 |
 | 保护 | VBUS 保险、反灌/OVP 和 BQ25792 电源路径控制 |
 
-方案 B 中 `FUSB302B10MPX` 只提供 Type-C/PD PHY，PD policy engine 运行在 ESP32-S3；方案 A/C 的 PD 由 CH32M030 `USBPD0` 承担，见 [mcu-a.md](mcu-a.md)。协商、VBUS 确认和充电许可完成前，BQ25792 的充电请求与 TPS2553 辅助通路均保持关闭。
+方案 B 中 `FUSB302B10MPX` 只提供 Type-C/PD PHY，PD policy engine 运行在 ESP32-S3；方案 A/C 的 PD 由 CH32M030 `USBPD0` 承担，见 [mcu-a.md](mcu-a.md)。协商、VBUS 确认和充电许可完成前，BQ25792 的充电请求与 TPS2553 ×3 辅助通路均保持关闭。
 
 
 3V3 控制轨为所有控制板负载共用；各装配方案的电源脚和去耦约束见对应 MCU 文档，统一 3V3 选型见 [ldo.md](../selection/ldo.md)。
@@ -25,7 +25,7 @@ flowchart TB
   VBUS --> CHG["BQ25792\n升降压充电"]
   VBUS --> CTRL["TPS62933DRLR\n3V3_CTRL / 3A"]
   CHG --> SYS["SYS 2.5-6.04V"]
-  SYS --> AUX["TPS2553\nSYS→BAT 辅助通路"]
+  SYS --> AUX["TPS2553 ×3\nSYS→BAT 辅助通路"]
   SYS --> GATE_B["栅极驱动电源（方案 B）\nTPS61089RNR 10V"]
   VBUS --> GATE_AC["栅极驱动电源（方案 A/C）\nVHV → CH32 VDD8 内部 LDO"]
   CTRL --> LOAD["控制板 MCU、显示、\nPD/模拟前端、逻辑"]
@@ -41,22 +41,22 @@ flowchart TB
 | 轨 | 电压 | 来源 | 负载 | 说明 |
 | --- | --- | --- | --- | --- |
 | `VBUS` | 5/9/12 V，按 PD 协商 | USB-C 输入 | BQ25792、PD/控制上游 | 焊接电流不经此轨 |
-| `SYS` | 2.5–6.04 V | BQ25792 | 方案 B 栅极驱动电源（TPS61089）、TPS2553 | `VSYSMIN=2500 mV`（不低于预充阈值的合法最小值）；SYS 最低 2.5 V，高于 2.5 V 后跟随 VBAT |
+| `SYS` | 2.5–6.04 V | BQ25792 | 方案 B 栅极驱动电源（TPS61089）、TPS2553 ×3 | `VSYSMIN=2500 mV`（不低于预充阈值的合法最小值）；SYS 最低 2.5 V，高于 2.5 V 后跟随 VBAT |
 | `3V3_CTRL` | 3.3 V / 3 A | `TPS62933DRLR`（VBUS 输入） | 控制板 MCU、显示、PD/模拟前端、逻辑 | 由 VBUS 降压；所有装配共用 `TPS62933DRLR` |
 | `GATE_VCC` / `VDD8` | 方案 B：10 V；方案 A/C：CH32M030 内部 LDO 5/8 V | 方案 B：`TPS61089RNR` boost；方案 A/C：`VHV → VDD8` 内部 LDO | 方案 B：UCC27624DGN ×2；方案 A/C：CH32M030 LO0/LO1 | 与 3V3 分开供电和回流 |
-| `BAT` | 5.9 V 工作点 | BQ25792 + TPS2553 | 4 只放电 MOSFET、均衡与过压保护 | 主储能回路 |
+| `BAT` | 5.9 V 工作点 | BQ25792 + TPS2553 ×3 | 4 只放电 MOSFET、均衡与过压保护 | 主储能回路 |
 | `PACK_P/PACK_N` | 约 5.9 V | 2S 超级电容组 | 焊笔、MOSFET、续流二极管 | 不给控制电源供电 |
 
 ## 3. SYS 与储能电容组
 
-BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给 TPS2553 辅助通路和方案 B 的 `TPS61089RNR` 栅极 boost，3V3 控制 buck 直接由 VBUS 供电，方案 A/C 的 `VDD8` 由 CH32M030 从 `VHV` 内部 LDO 生成。电容组经主充电路径与 TPS2553 辅助路径达到 5.9 V 工作点。`VREG`、`VBAT_LOWV`、`VSYSMIN` 和充电定时器必须由 MCU 在允许充电前写入并回读确认；`VSYSMIN=2500 mV`，规则是不低于预充阈值并取最小合法值。
+BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给 TPS2553 ×3 辅助通路和方案 B 的 `TPS61089RNR` 栅极 boost（点焊时 SYS 跟随电容组 ≥2.5 V），3V3 控制 buck 直接由 VBUS 供电，方案 A/C 的 `VDD8` 由 CH32M030 从 `VHV` 内部 LDO 生成。电容组经主充电路径与 TPS2553 ×3 辅助路径达到 5.9 V 工作点。`VREG`、`VBAT_LOWV`、`VSYSMIN` 和充电定时器必须由 MCU 在允许充电前写入并回读确认；`VSYSMIN=2500 mV`，规则是不低于预充阈值并取最小合法值。
 
 电容组按 2S、约 825 F、5.9 V 工作点计算，焊接主回路预算仍为：
 
 | 项 | 设计值 |
 | --- | ---: |
 | 稳态工作点 | 5.9 V |
-| 目标总压下限 | 约 4.0 V，低于此值固件拒绝焊接 |
+| 目标总压下限 | 2.5 V（VSYSMIN），低于此值固件拒绝焊接；栅极升压要求 ≥2.7 V，实际阈值由工艺定 |
 | 单只等效容量 | 约 1650 F |
 | 2S 等效容量 | 约 825 F |
 | 电容 ESR 预算 | 约 0.56 mΩ |
@@ -108,11 +108,11 @@ Wi-Fi 射频回流、ADC 模拟地、FUSB CC/I²C 和 gate driver 回流不能�
 
 ## 5. 栅极驱动电源：TPS61089（方案 B）
 
-`TPS61089RNR` 从 `SYS/BAT = 2.5–6.04 V`（低于 2.7 V 时 boost 不启动，禁止焊接）boost 至 10 V，独立供给两颗 UCC27624。它是 2.7–12 V 输入、4.5–12.6 V 输出的同步 boost，峰值开关电流由 `RILIM` 设定。
+`TPS61089RNR` 从 `SYS/BAT = 2.5–6.04 V`（低于 2.7 V 时 boost 不启动，禁止焊接）boost 至 10 V，独立供给两颗 UCC27624。它是 2.7–12 V 输入、4.5–12.6 V 输出的同步 boost，峰值开关电流由 `RILIM` 设定。充电阶段 1 的 `SYS=2.5 V` 低于 2.7 V 推荐输入下限，此阶段 boost 不启动（EN 接 VIN 时由 UVLO 保持关断，首板仍按 §9 实测确认），禁止焊接。
 
 | 项 | 当前值/要求 |
 | --- | --- |
-| VIN | SYS/BAT 2.5–6.04 V；低于 2.7 V 时 TPS61089 不启动，禁止焊接 |
+| VIN | SYS/BAT 2.5–6.04 V；低于 2.7 V 时 TPS61089 不启动，禁止焊接（充电阶段 1 SYS=2.5 V） |
 | VOUT | 10.0 V `GATE_VCC` |
 | 负载 | 2× UCC27624DGN、四只 HYG006 gate 动态充放电 |
 | 电感 | 2.2 µH 起始值，按饱和电流与 DCR 复核 |
@@ -181,6 +181,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 | PD 输入档位 | 5/9/12 V PDO attach、Request、Accept/PS_RDY | VBUS 实测与 policy 一致 |
 | 3V3 峰值电流 | Wi-Fi 发射、刷屏、PD、ADC、背光同时运行 | 不触发 brownout，纹波在 ADC/RF 预算内 |
 | TPS62933DRLR 热 | VBUS 最高 12 V、740 mA budget | 不进入热保护，输出稳定 |
+| TPS61089 在 SYS=2.5 V 阶段 | 充电 0→2.5 V 时测 EN 与 VOUT | 保持关断，不从 2.5 V 启动 |
 | 3V3 负载瞬态 | 0→ESP32/Wi-Fi 峰值、焊接干扰 | 电压恢复和纹波满足 ESP32/ADC 预算 |
 | GATE_VCC | 单发与连续 50 发测 10 V 轨 | 不跌出 UCC27624 UVLO，无危险过冲 |
 | TPS61089 补偿 | 负载阶跃和不同有效电容 | 无振荡，输出满足瞬态预算 |
