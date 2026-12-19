@@ -21,7 +21,7 @@
 | [design/mcu-a.md](design/mcu-a.md) | 方案 A：CH32M030K8U7 + ESP32-C3 的职责、UART、采样和 USB-C/PD |
 | [design/mcu-b.md](design/mcu-b.md) | 方案 B：ESP32-S3FH4R2、功率板接口、ADC、MCPWM 和固件边界 |
 | [design/pd.md](design/pd.md) | 方案 B 的 FUSB302B、PD policy engine、VBUS 联锁 |
-| [design/board-to-board.md](design/board-to-board.md) | 方案 A/B 板对板连接器网络与引脚表（A：4 pin；B：26 pin） |
+| [design/board-to-board.md](design/board-to-board.md) | 方案 A/B 板对板连接器网络表与跨板边界 |
 
 ## 设计文档
 

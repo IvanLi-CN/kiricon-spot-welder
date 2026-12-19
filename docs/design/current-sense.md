@@ -124,9 +124,9 @@ INA240A1、四个输入分压电阻和 INA240 输入滤波元件全部放在功�
 
 功率板上的布局顺序为：MOSFET Kelvin 取样点 → RDP/RSP 串联输入电阻 → 两路匹配的 Rtop/Rbottom 分压节点 → INA240 IN+/IN−。两路输入走线等长、紧耦合、远离栅极和续流回路；输入滤波电容紧贴 INA240 引脚，INA240 的 VS 去耦也放在功率板上紧贴电源引脚。
 
-板对板连接器只传输 [板对板连接器网络与引脚](board-to-board.md) 表格定义的网络：已放大的电流/触点/分压模拟信号、故障状态、控制逻辑、I²C 和低噪声电源。模拟采样集中布置在 `J_B-5` 至 `J_B-12`，`ISENSE_AMP`（`J_B-6`）紧邻 `AGND_SENSE`（`J_B-5`），其他地回流按 `J_B-3/4/13/16/21` 分组布置；`3V3` 由功率板经 `J_B-1/2` 送至 MCU 板，`AGND_SENSE` 与 `GND` 分开回流。`CONTACT_SENSE` 是功率板上的触点检测分压输出，接 ESP32 GPIO5/ADC1_CH4，不属于 INA240 电流测量输入。不要把 `WELD_DRAIN`、功率源极、原始 IN+/IN−、高阻分压节点或 `OC_REF` 引到 MCU PCB；这些节点在高 $di/dt$ 环境下会把功率瞬态带入 MCU 板。
+板对板连接器只传输 [板对板连接器网络](board-to-board.md) 表格定义的网络：已放大的电流/触点/分压模拟信号、故障状态、控制逻辑、I²C 和低噪声电源。每条高速信号都应安排相邻地回流针脚；`3V3` 由功率板送至 MCU 板，`AGND_SENSE` 与 `GND` 分开回流。`CONTACT_SENSE` 是功率板上的触点检测分压输出，接 ESP32 GPIO5/ADC1_CH4，不属于 INA240 电流测量输入。不要把 `WELD_DRAIN`、功率源极、原始 IN+/IN−、高阻分压节点或 `OC_REF` 引到 MCU PCB；这些节点在高 $di/dt$ 环境下会把功率瞬态带入 MCU 板。
 
-MCU PCB 只放置 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0 之间的可选小 RC/串联电阻，并将其放在 ADC 引脚附近；不在 MCU PCB 上重新分压或重新放大。ADC 参考地从连接器的 `AGND_SENSE`（`J_B-5`）进入 MCU 模拟地，再按 MCU 板的单点接地规则连接，不能使用功率大电流回流路径作为 ADC 回流。LM393DGKR、`OC_REF`、SN74LVC1G00DBVR ×2 和 SN74LVC1G11DCKR 均放在功率 PCB 上，紧靠 INA240 输出和 UCC27624 的 EN 许可输入；INA240 输出在功率板上分为进入 LM393DGKR 的本地短支路和送往 MCU 板的 `ISENSE_AMP` 支路，不能先跨板再返回功率板做比较。全部跨板信号和针号以 [板对板连接器网络与引脚](board-to-board.md) 为准。
+MCU PCB 只放置 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0 之间的可选小 RC/串联电阻，并将其放在 ADC 引脚附近；不在 MCU PCB 上重新分压或重新放大。ADC 参考地从连接器的 `AGND_SENSE` 进入 MCU 模拟地，再按 MCU 板的单点接地规则连接，不能使用功率大电流回流路径作为 ADC 回流。LM393DGKR、`OC_REF`、SN74LVC1G00DBVR ×2 和 SN74LVC1G11DCKR 均放在功率 PCB 上，紧靠 INA240 输出和 UCC27624 的 EN 许可输入；INA240 输出在功率板上分为进入 LM393DGKR 的本地短支路和送往 MCU 板的 `ISENSE_AMP` 支路，不能先跨板再返回功率板做比较。全部跨板信号以 [板对板连接器网络](board-to-board.md) 为准，并为每条高速逻辑线安排相邻地回流针脚。
 
 ### 3.3 信号链与 ADC 量程
 
