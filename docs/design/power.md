@@ -97,7 +97,7 @@ BQ25792 是 VBUS 输入（USB-C 或非 PD 12 V）到 2S 超级电容的升降压
 | 显示逻辑与背光支路 | 100 mA |
 | PD PHY | 10 mA class |
 | 电流采样、比较器、逻辑门、传感器 | 30 mA |
-| 逻辑 LED、蜂鸣器控制和裕量 | 100 mA |
+| 逻辑 LED、蜂鸣器（含驱动）和裕量 | 100 mA |
 | **总设计预算** | **740 mA** |
 
 740 mA 是含 Wi-Fi MCU 的最高负载配置的热、瞬态和布局预算，不是软件可以长期超出的额定值。MCU 峰值由近端 bulk 电容和低阻 3V3 走线承担，TPS62933DRLR 负责平均功率与恢复。显示、PD PHY、模拟前端和逻辑门必须分别就地放置 100 nF；MCU 另放低 ESR bulk 电容。所有装配共用该 3V3 轨，首板按实际装配实测总电流和纹波。
@@ -127,7 +127,7 @@ Wi-Fi 射频回流、ADC 模拟回流、FUSB CC/I²C 和 gate driver 回流不�
 
 ## 6. PD、VBUS 与充电流程（方案 B）
 
-本节按方案 B 的 `ESP32-S3FH4R2 + FUSB302B10MPX` 编写。方案 A/C 的 USB-C/PD 由 CH32M030 `USBPD0` 承担，充电请求为 `PA13`；`VHV` 取自 USB-C VBUS，USB 拔出时 `VHV` 和 `3V3` 掉电，且 VBUS 未协商到 9 V 以上时 `VDD8` 达不到 8 V，焊接必须由软件联锁禁止，详见 [mcu-a.md](mcu-a.md) 3.1、3.11 节。方案 C 复用方案 A 的 CH32M030 部分。
+本节按方案 B 的 `ESP32-S3FH4R2 + FUSB302B10MPX` 编写。方案 A/C 的 USB-C/PD 由 CH32M030 `USBPD0` 承担，充电请求为 `PA13`；`VHV` 取自 USB-C VBUS，USB 拔出时 `VHV` 和 `3V3` 掉电，且 VBUS 低于约 8.8 V 时 `VDD8` 达不到 8 V（与是否经过 PD 协商无关；非 PD 12 V 直接输入只要 VBUS 足够即可），焊接必须由软件联锁禁止，详见 [mcu-a.md](mcu-a.md) 3.1、3.11 节。方案 C 复用方案 A 的 CH32M030 部分。
 
 FUSB302B 的 VBUS comparator/DAC、CC 状态和 PD FIFO 由 ESP32 通过 GPIO17/18 I²C 和 GPIO13 `INT_N` 读取；BQ25792 的 16-bit VBUS ADC（`REG35_VBUS_ADC`，1 mV/LSB）也通过同一 I²C 读取。FUSB302B 不提供 VBUS OVP、load switch 或充电限流；VBUS 仍需外部保险、OVP/反灌保护和 BQ25792 电源路径控制。
 
@@ -148,10 +148,10 @@ BQ25792 上电后的 2S 默认值可能高于本项目 6.0 V 工作点，因此�
 | ---: | --- |
 | 1 | 插入 USB-C 或 12 V 输入，VBUS 建立；USB-C 路径由 FUSB302B 检测 attach 并完成 PDO 协商（如适配器支持）；非 PD 12 V 直接输入不依赖 CC attach，用 BQ25792 VBUS ADC（共享 VBUS 时再用 FUSB302B comparator）确认输入 |
 | 2 | TPS62933DRLR 建立 3V3，ESP32 启动；`CHARGE_REQ` 外部下拉保持低 |
-| 3 | ESP32 通过 I²C 写 `VREG=6.0 V`、`VBAT_LOWV=15%`、`VSYSMIN=2500 mV` 和定时器策略 |
+| 3 | ESP32 通过 I²C 先清 `EN_CHG=0`，再写 `VREG=6.0 V`、`VBAT_LOWV=15%`、`VSYSMIN=2500 mV` 和定时器策略 |
 | 4 | 回读关键寄存器，与写入值不一致则停在安全态，绝不执行下一步 |
 | 5 | 确认 VBUS、`CELLS_OK`、充电器状态和单体报警均正常 |
-| 6 | 置位 GPIO14 `CHARGE_REQ`，经 74LVC08 形成 `CHARGE_OK`，同时驱动 `BQ_CE_DRV → Q_CE 反相级 → BQ25792 CE` 和 TPS2553 EN |
+| 6 | 配置确认后将 `EN_CHG` 置 1，再置位 GPIO14 `CHARGE_REQ`，经 74LVC08 形成 `CHARGE_OK`，同时驱动 `BQ_CE_DRV → Q_CE 反相级 → BQ25792 CE` 和 TPS2553 EN |
 | 7 | 电容组达到 5.9 V 且总压/温度/故障检查通过，才允许焊接 |
 
 拔掉 USB 时 VBUS、FUSB302B 和控制电源失效，GPIO14 由外部下拉撤销请求；充电许可逻辑、TPS2553 和 BQ25792 CE 默认关闭。焊接储能电容仍可能带电，但它不应反向给控制板或 driver 供电。

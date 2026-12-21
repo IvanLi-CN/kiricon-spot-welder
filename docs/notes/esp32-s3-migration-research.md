@@ -56,7 +56,7 @@ OC_LATCH_OK (= OC_FAULT_MON) → GPIO42 / MCPWM FAULT0
 INA240A1 → ISENSE_AMP → 板对板 → 用户交互板 ESP32 GPIO1/ADC1_CH0（主测量）
 ```
 
-`LM393DGKR` 使用 3V3 供电、开路集电极输出和 10 kΩ 上拉；`HALL_ISENSE` 经 100 kΩ/100 kΩ 衰减后送入 A 通道 `−IN`，`OC_REF` 由 `3V3` 经 1.00 kΩ 上臂和 `392 Ω + RV_OC 100 Ω` trim 下臂分压（标称 `RV_OC≈50 Ω`，下臂 442 Ω）送入 A 通道 `+IN`；B 通道用 `HALL_LOW_REF` 检测夹具未连接/低电平失效，A/B 输出并接形成 `OC_GOOD`。保护器件位于用户交互板，`DRIVER_EN_SAFE` 经板对板到功率板 UCC27624 EN。UCC27624 的 EN、输入和栅极回路必须有外部安全默认态、UVLO、下拉、独立栅极电阻、栅源钳位和 Kelvin 回流。ESP32 GPIO 只输出 3.3 V 逻辑 PWM/请求，不直接连接 MOSFET 高压栅极。
+`DRV5055A4` 由夹具线束的 `3V3` 供电，不能接 `5V`；5 V 下 `VQ=2.5 V`，会使 `HALL_OC` 在 0 A 时超过 `OC_REF`，造成常报过流。`LM393DGKR` 使用 3V3 供电、开路集电极输出和 10 kΩ 上拉；`HALL_ISENSE` 经 100 kΩ/100 kΩ 衰减后送入 A 通道 `−IN`，`OC_REF` 由 `3V3` 经 1.00 kΩ 上臂和 `392 Ω + RV_OC 100 Ω` trim 下臂分压（标称 `RV_OC≈50 Ω`，下臂 442 Ω）送入 A 通道 `+IN`；B 通道用 `HALL_LOW_REF` 检测夹具未连接/低电平失效，A/B 输出并接形成 `OC_GOOD`。保护器件位于用户交互板，`DRIVER_EN_SAFE` 经板对板到功率板 UCC27624 EN。UCC27624 的 EN、输入和栅极回路必须有外部安全默认态、UVLO、下拉、独立栅极电阻、栅源钳位和 Kelvin 回流。ESP32 GPIO 只输出 3.3 V 逻辑 PWM/请求，不直接连接 MOSFET 高压栅极。
 
 ## 6. FUSB302B 分工
 

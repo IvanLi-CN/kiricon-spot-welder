@@ -121,10 +121,13 @@ $P_{max}$（WSON-6，θJA=72 °C/W）在 25 °C 环境为 1.389 W，40 °C 环�
 | IPRECHG | 不设 | 预充段不存在，保持默认 |
 | EN_TRICHG_TMR | **0** | REG0x0E bit5，关闭 1 小时涓流定时器 |
 | ICHG | **5000 mA** | 配 12 V/3 A 输入；弱电源由 IINDPM 自动降流，见 §9.1 |
+| EN_CHG | 初始化早期 **0**，配置完成后 **1** | REG0x0F bit5，复位默认 1；硬件 CE 低有效只是许可 |
 | EN_TERM | **0** | REG0x0F bit1，永久关闭充电终止；超容持续补电 |
 | EN_CHG_TMR | **0** | REG0x0E bit3，关闭 12 小时快充定时器 |
 | WATCHDOG | **0** | REG0x10 bit2:0，禁止 40 秒后回默认模式 |
 | FSW | 750 kHz | 必须与 2.2 µH 配对 |
+
+**EN_CHG 复位默认 1。** REG0x0F bit5 的 `EN_CHG` 复位值为 1；固件必须在初始化早期显式清 `EN_CHG=0`，完成 `VREG`、`VSYSMIN`、`WATCHDOG` 等配置并确认安全后再置 `EN_CHG=1`。硬件 `CE` 低有效只是许可条件，不能依赖 `EN_CHG` 默认为 0，也不能用 `CE` 代替 `EN_CHG` 控制。
 
 **看门狗必须先关。** 表里 `ICHG`、`IPRECHG`、`EN_TERM`、`EN_TRICHG_TMR`、`EN_CHG_TMR` 的 Reset 出处都含 `WATCHDOG`：它默认 40 s（REG0x10 bit2:0 = 5h），到期后芯片回默认模式并把这些位全部复位（§9.4.1）——终止重新使能、1 小时涓流定时器与 12 小时快充定时器重新使能、ICHG 回 2 A。固件若不在 40 s 内写一次任意寄存器，整套配置自动失效，所以这里直接把 `WATCHDOG` 写 0，喂狗由 MCU 自己负责。
 
