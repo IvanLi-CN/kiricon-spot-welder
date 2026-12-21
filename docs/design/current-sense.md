@@ -75,10 +75,10 @@ MCU PCB → 板对板 → 功率 PCB：GPIO39 WELD_PWM_A、GPIO15 WELD_PWM_B、G
 
 ```text
 INA240A1 OUT ──┬── 100 Ω ──┬──► CH32 PA8 / ADC_IN7（ISENSE_AMP）
-               │           └── 1 nF ── AGND
+               │           └── 1 nF ── GND_PWR_SENSE_REF
                │
-               └── 47 kΩ ──┬── 10 kΩ ── AGND
-                            ├── 100 pF ── AGND
+               └── 47 kΩ ──┬── 10 kΩ ── GND_PWR_SENSE_REF
+                            ├── 100 pF ── GND_PWR_SENSE_REF
                             └──► CH32 ISP1 pin 32（ISENSE_CMP）
                                       │
                                       ▼
@@ -140,7 +140,7 @@ $I=\frac{V_{DS}}{R_{DS(on)}}$
 | 7 | REF1 | 接 `GND_PWR_SENSE_REF` |
 | 8 | OUT | 接 `ISENSE_AMP`，同时在功率板上分叉到 `OC_SENSE`（方案 B）或 `ISENSE_CMP`（方案 A/C） |
 
-`REF1` 和 `REF2` 都接地，输出为单向、地参考信号。`GND_PWR_SENSE_REF` 不是临时网络，而是功率板本地的模拟参考网：它连接 `RDN/RSN` 分压下臂、INA240 的 `GND`、`REF1`、`REF2`、`NC` 和 `VS` 去耦回流，不连接其他芯片。它必须在功率源极 Kelvin/`GND_PWR` 星点单点汇入功率地，不能在 MCU 板或板对板连接器上另接地；`VS` 去耦和 INA240 的 GND 都必须回到这个参考点。
+`REF1` 和 `REF2` 都接地，输出为单向、地参考信号。`GND_PWR_SENSE_REF` 不是临时网络，而是功率板本地的模拟参考网：它连接 `RDN/RSN` 分压下臂、INA240 的 `GND`、`REF1`、`REF2`、`NC` 和 `VS` 去耦回流，不连接其他芯片。它必须在 `GND_STAR`（功率源极 Kelvin 与 `GND_PWR` 的单点汇接处，见 [gate-drive.md](gate-drive.md) §4）单点汇入功率地，不能在 MCU 板或板对板连接器上另接地；`VS` 去耦和 INA240 的 GND 都必须回到这个参考点。
 
 注意：`INA240A1` 的 D（SOIC-8）封装引脚排列与 PW（TSSOP-8）不同；如果 PCB 使用 SOIC-8，必须按数据手册重新映射，不能沿用本表。
 
@@ -175,7 +175,7 @@ INA240A1、四个输入分压电阻和 INA240 输入滤波元件全部放在功�
 
 功率板上的布局顺序为：MOSFET Kelvin 取样点 → RDP/RSP 串联输入电阻 → 两路匹配的 Rtop/Rbottom 分压节点 → INA240 IN+/IN−。两路输入走线等长、紧耦合、远离栅极和续流回路；输入滤波电容紧贴 INA240 引脚，INA240 的 VS 去耦也放在功率板上紧贴电源引脚。
 
-板对板连接器只传输 [板对板连接器网络](board-to-board.md) 表格定义的网络：已放大的电流/触点/分压模拟信号、故障状态、控制逻辑、I²C 和低噪声电源。每条高速信号都应安排相邻地回流针脚；`3V3` 由功率板送至 MCU 板，`AGND_SENSE` 与 `GND` 分开回流。`ESP32_CONTACT_SENSE` 是功率板上的方案 B 触点检测分压输出，接 ESP32 GPIO5/ADC1_CH4，不属于 INA240 电流测量输入。不要把 `WELD_DRAIN`、功率源极、原始 IN+/IN−、高阻分压节点或 `OC_REF` 引到 MCU PCB；这些节点在高 $di/dt$ 环境下会把功率瞬态带入 MCU 板。
+板对板连接器只传输 [板对板连接器网络](board-to-board.md) 表格定义的网络：已放大的电流/触点/分压模拟信号、故障状态、控制逻辑、I²C 和低噪声电源。每条高速信号都应安排相邻地回流针脚；`3V3` 由功率板送至 MCU 板，`AGND_SENSE` 与 `GND` 分开回流。`AGND_SENSE` 由功率板的 `GND_PWR_SENSE_REF` 在 `GND_STAR` 单点处引出，是同一参考地的跨板延伸；`GND_PWR_SENSE_REF`、`AGND_SENSE` 与 `GND_STAR` 之间只允许这一个连接点。`ESP32_CONTACT_SENSE` 是功率板上的方案 B 触点检测分压输出，接 ESP32 GPIO5/ADC1_CH4，不属于 INA240 电流测量输入。不要把 `WELD_DRAIN`、功率源极、原始 IN+/IN−、高阻分压节点或 `OC_REF` 引到 MCU PCB；这些节点在高 $di/dt$ 环境下会把功率瞬态带入 MCU 板。
 
 MCU PCB 只放置 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0 之间的可选小 RC/串联电阻，并将其放在 ADC 引脚附近；不在 MCU PCB 上重新分压或重新放大。ADC 参考地从连接器的 `AGND_SENSE` 进入 MCU 模拟地，再按 MCU 板的单点接地规则连接，不能使用功率大电流回流路径作为 ADC 回流。LM393DGKR、`OC_REF`、SN74LVC1G00DBVR ×2 和 SN74LVC1G11DCKR 均放在功率 PCB 上，紧靠 INA240 输出和 UCC27624 的 EN 许可输入；INA240 输出在功率板上分为进入 LM393DGKR 的本地短支路和送往 MCU 板的 `ISENSE_AMP` 支路，不能先跨板再返回功率板做比较。全部跨板信号以 [板对板连接器网络](board-to-board.md) 为准，并为每条高速逻辑线安排相邻地回流针脚。
 
