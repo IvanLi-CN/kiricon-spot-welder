@@ -6,7 +6,7 @@
 
 方案 B 的 ESP32-S3 负责：
 
-- 读取五向摇杆 GPIO10/16/43/44/47、GPIO5 接触检测、GPIO2/4 电容总压/中点、GPIO6 NTC、GPIO7 背光和 GPIO1 电流波形；
+- 读取五向摇杆 GPIO10/16/43/44/47、GPIO5 接触检测、GPIO2/4 电容总压/中点、GPIO6 NTC、GPIO7 背光和 GPIO1 电流波形（默认 INA240，备选 `HALL_ISENSE`）；
 - 管理 SAFE/AUTO 状态、充电请求、PD policy、显示和日志；
 - 通过 FUSB302B 完成 USB PD 协商，并把结果交给 BQ25792/硬件许可链路；
 - 通过 GPIO39/GPIO15 的两路 MCPWM（`WELD_PWM_A/B`）产生预焊、间隔和主焊命令；
@@ -31,7 +31,7 @@ GPIO14 产生单一 `CHARGE_REQ` 请求，经 74LVC08 与 `CELLS_OK` 相与形�
 
 ## 4. 过流与驱动边界
 
-过流保护的完整拓扑、许可逻辑和清除条件见 [过流保护设计](overcurrent-protection.md)。本节只定义方案 B 的控制边界：功率板本地硬件负责主过流关断，ESP32 只发出 `DRIVER_EN_REQ`、`FAULT_CLEAR_N` 和两路 PWM，并读取 `OC_FAULT_MON`；MCPWM `FAULT0` 只做二级封锁、故障记录和诊断，不能替代 `DRIVER_EN_SAFE` 主关断。
+过流保护的完整拓扑、许可逻辑和清除条件见 [过流保护设计](overcurrent-protection.md)。本节只定义方案 B 的控制边界：用户交互板本地硬件（`DRV5055A4` → `LM393DGKR` → 锁存/permit）负责主过流关断，`DRIVER_EN_SAFE` 经板对板连接器送到功率板 `UCC27624 EN`；ESP32 只发出 `DRIVER_EN_REQ`、`FAULT_CLEAR_N` 和两路 PWM，并读取 `OC_FAULT_MON`；MCPWM `FAULT0` 只做二级封锁、故障记录和诊断，不能替代 `DRIVER_EN_SAFE` 主关断。
 
 ## 5. 控制电源
 

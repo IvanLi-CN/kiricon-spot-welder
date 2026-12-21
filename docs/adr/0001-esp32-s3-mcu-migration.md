@@ -6,7 +6,7 @@
 
 ## 决策
 
-方案 B 的主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，栅极电源采用 `TPS61089RNR`，放电 MOSFET 栅极采用 `UCC27624DGN` ×2。快速过流主关断由 `LM393DGKR`、`UMW SN74LVC1G00DBVR` ×2 和 `SN74LVC1G11DCKR` 组成的外部硬件链路直接撤销 driver permit，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。方案 A 的架构边界另见 ADR 0002。
+方案 B 的主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，栅极电源采用 `TPS61089RNR`，放电 MOSFET 栅极采用 `UCC27624DGN` ×2。快速过流主关断由位于用户交互板的 `LM393DGKR`、`UMW SN74LVC1G00DBVR` ×2 和 `SN74LVC1G11DCKR` 组成的外部硬件链路产生 `DRIVER_EN_SAFE`，经板对板送到功率板直接撤销 driver permit，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。方案 A 的架构边界另见 ADR 0002。
 
 ## GPIO 与调试策略
 

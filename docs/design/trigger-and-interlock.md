@@ -1,6 +1,6 @@
 # 触发与联锁
 
-本文件给出 SAFE/AUTO/FAULT、接触确认、倒计时和保护行为；这些状态行为适用于各装配方案，但外部保护器件、ESP32-S3 GPIO、MCPWM、`UCC27624`、`LM393DGKR` 和外部 fault latch 的实现与验证项按方案 B 编写。方案 A/C 的 CH32M030 引脚、由 `CMP2_BK_EN` 使能的 `CMP2` 输出至 `TIM1` 刹车输入、以及 `PA13` `CHARGE_REQ` 见 [mcu-a.md](mcu-a.md)；不得把方案 B 的 GPIO 编号套用到方案 A/C。
+本文件给出 SAFE/AUTO/FAULT、接触确认、倒计时和保护行为；这些状态行为适用于各装配方案，但外部保护器件、ESP32-S3 GPIO、MCPWM、`UCC27624`、`LM393DGKR` 和外部 fault latch 的实现与验证项按方案 B 编写；方案 B 的 comparator/latch/permit 位于用户交互板，`DRIVER_EN_SAFE` 经板对板送到功率板。方案 A/C 的 CH32M030 引脚、由 `CMP2_BK_EN` 使能的 `CMP2` 输出至 `TIM1` 刹车输入、以及 `PA13` `CHARGE_REQ` 见 [mcu-a.md](mcu-a.md)；不得把方案 B 的 GPIO 编号套用到方案 A/C。
 
 ## 1. 触发方式
 
@@ -79,7 +79,7 @@
 | 条件 | 动作 |
 | --- | --- |
 | 漏极持续高电平 >10 s 且未放电 | 退出 AUTO，撤销请求并点亮状态 LED |
-| 方案 B：外部 `OC_FAULT_MON` 变低；方案 A/C：CH32 `TIM1` 刹车触发 `BIF` | 立即记录 fault 并保持栅极关闭：方案 B 由 MCPWM FAULT0 OST / permit 关闭，方案 A/C 由 `CMP2_BK_EN` 使能的 `CMP2 → TIM1` 片内刹车强制输出低且 `MOE` 清零 |
+| 方案 B：用户交互板本地 `OC_FAULT_MON` 变低；方案 A/C：CH32 `TIM1` 刹车触发 `BIF` | 立即记录 fault 并保持栅极关闭：方案 B 由用户交互板 comparator/latch 撤销 `DRIVER_EN_SAFE`，MCPWM FAULT0 做二级封锁；方案 A/C 由 `CMP2_BK_EN` 使能的 `CMP2 → TIM1` 片内刹车强制输出低且 `MOE` 清零 |
 | 低压、过温、充电故障 | 取消当前动作，回到 SAFE |
 
 ## 3. 接触检测原理
@@ -91,7 +91,7 @@
                                    │
                              R_DRAIN_DET
                                    │
-                                  GND
+                                  AGND
 ```
 
 | 状态 | 漏极电压 | 说明 |
@@ -261,8 +261,8 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | --- | --- | --- | --- | --- |
 | 单体过压 | 单体 >3.05 V | 停充 | BW6103 → 报警转换 → 74LVC08APW → CE/EN | **硬件** |
 | 总压过低 | <2.5 V（VSYSMIN） | 禁焊 | 方案 B：GPIO2/ADC1 慢速检测；方案 A/C：BQ25792 VBAT | 固件联锁；低于 2.5 V 禁焊（自放电降至此同样生效），实际阈值还需 ≥2.7 V（TPS61089 输入下限） |
-| 过流 | `OC_SENSE/2 > OC_REF`（暂按 2000–2500 A） | 直接撤销 driver permit | LM393DGKR → SN74LVC1G11DCKR → UCC27624 EN | **硬件** |
-| 过流锁存 | comparator 触发 | 保持 driver 关闭 | SN74LVC1G00DBVR ×2；GPIO42/MCPWM FAULT0 | **硬件** |
+| 过流 | `HALL_OC > OC_REF`（约 2075 A） | 直接撤销 driver permit | 用户交互板 LM393DGKR → SN74LVC1G11DCKR → `DRIVER_EN_SAFE` → 功率板 UCC27624 EN | **硬件** |
+| 过流锁存 | comparator 触发 | 保持 driver 关闭 | 用户交互板 SN74LVC1G00DBVR ×2；GPIO42/MCPWM FAULT0 | **硬件** |
 | 过温 | >80 ℃ | 禁焊 | NTC：方案 B GPIO6/ADC1_CH5；方案 A/C CH32 PA14/ADC_IN9 | 固件 |
 | 充电故障 | BQ25792/PD fault | 禁焊 + 停充 | I²C、`CHARGE_REQ` 撤销（B GPIO14；A/C PA13）、硬件许可 | 混合 |
 | 固件跑飞 | 看门狗超时 | 复位，外部 permit 下拉 | ESP32 watchdog + UCC27624 EN 下拉 | 硬件默认态 |
@@ -277,7 +277,7 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 
 过流主路径不经过 ADC、CPU、I²C 或 RTOS。方案 B 的 MCPWM `FAULT0` 是二级 OST/force-low 和诊断路径，不能替代 comparator 到 driver permit 的主关断。
 
-> 第 7.2–7.6 节、第 9 节和第 10 节按方案 B 的 ESP32-S3、MCPWM、`UCC27624DGN` 和外部 comparator/latch/permit 实现编写；方案 A/C 的对应硬件和端口差异见本节说明及 [mcu-a.md](mcu-a.md) 3.8、3.11 节。
+> 第 7.2–7.6 节、第 9 节和第 10 节按方案 B 的 ESP32-S3、MCPWM、`UCC27624DGN` 和位于用户交互板的 comparator/latch/permit 实现编写；方案 A/C 的对应硬件和端口差异见本节说明及 [mcu-a.md](mcu-a.md) 3.8、3.11 节。
 
 ### 7.2 卡死脉冲
 
@@ -287,8 +287,8 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | --- | --- | --- |
 | 1 | MCPWM 硬件 timer/operator/one-shot | 任务跑飞时正常波形仍按配置结束 |
 | 2 | ESP32 watchdog reset | 固件死循环，复位后 GPIO40 请求撤销 |
-| 3 | `DRIVER_EN_SAFE` 外部下拉与 UCC27624 EN 下拉 | MCU 无电、GPIO 高阻、下载或 latch 高阻时 driver 关闭 |
-| 4 | LM393DGKR → SN74LVC1G11DCKR permit → UCC27624 EN | 过流时不经固件直接关闭 |
+| 3 | `DRIVER_EN_SAFE` 外部下拉与 UCC27624 EN 下拉 | 用户交互板无电/未连接、GPIO 高阻、下载或 latch 高阻时 driver 关闭 |
+| 4 | 用户交互板 LM393DGKR → SN74LVC1G11DCKR → `DRIVER_EN_SAFE` → 功率板 UCC27624 EN | 过流时不经固件直接关闭 |
 | 5 | GPIO42 → MCPWM FAULT0 OST | 二级封锁和故障记录 |
 
 MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门狗不是主安全链路。
@@ -300,7 +300,7 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 | ESP32 正常、联锁通过 | MCPWM 硬件输出 | 高 | UCC27624 允许按波形驱动 |
 | SAFE/CHECK/COOLDOWN | 低 | 低 | `DRIVER_EN_SAFE=0` |
 | MCU 复位/掉电 | 高阻或低 | 外部下拉 | permit 关闭，UCC27624 EN 低 |
-| 外部过流 | 可能仍有输入 | 不论请求 | LM393DGKR 直接撤销 permit，latch 保持 |
+| 外部过流 | 可能仍有输入 | 不论请求 | 用户交互板 LM393DGKR 直接撤销 `DRIVER_EN_SAFE`，功率板 EN 关闭，latch 保持 |
 | GATE_VCC UVLO | 不定 | 不论请求 | UCC27624 输出内部保持低 |
 
 ### 7.4 MOSFET 短路
@@ -372,7 +372,7 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 | 去抖 | 示波器看 GPIO5/状态机 | 无误触发 |
 | 倒计时 | 秒表测接触到放电 | 3±0.2 s |
 | 倒计时取消 | 接触中途抬起 | 不放电，蜂鸣器停 |
-| fault 主链路 | 注入 LM393DGKR 过流阶跃 | `DRIVER_EN_SAFE` 直接关闭，不依赖 CPU |
+| fault 主链路 | 注入 `HALL_OC` 过流阶跃（或等效 comparator 输入） | 用户交互板撤销 `DRIVER_EN_SAFE`，功率板 UCC27624 EN 关闭，不依赖 CPU |
 | fault latch | 过流后撤销请求、恢复 comparator、GPIO41 清除 | 未清除前始终关闭，清除顺序正确 |
 | MCPWM fault | GPIO42 低有效 fault | OST/force-low，故障记录正确 |
 | 冷却 | 持续压住工件 | 只放电一次 |

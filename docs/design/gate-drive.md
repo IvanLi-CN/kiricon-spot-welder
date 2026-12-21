@@ -1,8 +1,8 @@
 # 栅极驱动
 
-本文描述方案 B 使用 `UCC27624DGN` ×2 的外部栅极驱动实现。方案 A 由 `CH32M030K8U7` 的 `LO0/LO1` 在 `PB8/PB10` 上输出两路分组栅极控制，每组驱动两只并联 MOSFET，不装配 `UCC27624DGN`，详见 [方案 A MCU 设计](mcu-a.md)。外部 comparator、故障锁存和过流 permit 只用于方案 B；方案 A 不装配这些器件，过流关断由 CH32M030 片上 `CMP2` 经内部通路触发 `TIM1` 刹车。
+本文描述方案 B 使用 `UCC27624DGN` ×2 的外部栅极驱动实现。方案 A 由 `CH32M030K8U7` 的 `LO0/LO1` 在 `PB8/PB10` 上输出两路分组栅极控制，每组驱动两只并联 MOSFET，不装配 `UCC27624DGN`，详见 [方案 A MCU 设计](mcu-a.md)。方案 B 的外部 comparator、故障锁存和过流 permit 位于用户交互板；方案 A 不装配这些器件，过流关断由 CH32M030 片上 `CMP2` 经内部通路触发 `TIM1` 刹车。
 
-放电开关为 4 只 [HYG006N04LS1TA](../selection/mosfet.md) 并联、低边配置，源极接电容组负极（功率地）。MCU 不连接 MOSFET 栅极；`UCC27624DGN` ×2 提供四路独立低边驱动，`LM393DGKR`、`SN74LVC1G00DBVR` ×2 与 `SN74LVC1G11DCKR` 提供不依赖 CPU 的主关断许可。
+放电开关为 4 只 [HYG006N04LS1TA](../selection/mosfet.md) 并联、低边配置，源极接电容组负极（功率地）。MCU 不连接 MOSFET 栅极；`UCC27624DGN` ×2 提供四路独立低边驱动；用户交互板上的 `LM393DGKR`、`SN74LVC1G00DBVR` ×2 与 `SN74LVC1G11DCKR` 生成 `DRIVER_EN_SAFE`，经板对板连接器送到功率板 `UCC27624 ENA/ENB`。
 
 ## 1. 决定驱动需求的参数
 
@@ -20,21 +20,24 @@
 ## 2. 驱动架构
 
 ```text
-ESP32 GPIO39 WELD_PWM_A ───────────→ UCC27624 U1 INA/INB（Q1/Q2）
-ESP32 GPIO15 WELD_PWM_B ───────────→ UCC27624 U2 INA/INB（Q3/Q4）
+用户交互板：
+ESP32 GPIO39 WELD_PWM_A ───────────→ 板对板 → UCC27624 U1 INA/INB（Q1/Q2）
+ESP32 GPIO15 WELD_PWM_B ───────────→ 板对板 → UCC27624 U2 INA/INB（Q3/Q4）
 ESP32 GPIO40 DRIVER_EN_REQ ────────→ SN74LVC1G11DCKR
 LM393DGKR OC_GOOD ──┬───────────────→ SN74LVC1G11DCKR
                     └───────────────→ SR latch
 SN74LVC1G00DBVR ×2 OC_LATCH_OK ────→ SN74LVC1G11DCKR
-SN74LVC1G11DCKR DRIVER_EN_SAFE ────→ UCC27624 ENA/ENB
-UCC27624 OUTA/OUTB ── R_G1..R_G4 ─→ Q1..Q4_GATE
+SN74LVC1G11DCKR DRIVER_EN_SAFE ────→ 板对板 → 功率板 UCC27624 ENA/ENB
 GPIO41 FAULT_CLEAR_N ──────────────→ SR latch reset
 GPIO42 OC_FAULT_MON ───────────────→ MCPWM FAULT0
+
+功率板：
+UCC27624 OUTA/OUTB ── R_G1..R_G4 ─→ Q1..Q4_GATE
 ```
 
 `WELD_PWM_A` 驱动 U1（Q1/Q2），`WELD_PWM_B` 驱动 U2（Q3/Q4）；每组内 UCC27624 的 INA/INB 并联，因此支持 A/B 两组独立控制和四路联动控制。联动模式由同一 MCPWM 时间基准配置相同动作，独立模式分别配置两路；不得通过普通 GPIO 写电平或任务延时产生焊接脉冲。当前引脚预算仅支持 A/B 分组，四只 MOSFET 逐只独立需要再释放两个安全 GPIO，不能使用 GPIO0/3/45/46 绑带脚。
 
-`DRIVER_EN_SAFE` 只有在请求有效、comparator 正常且 fault latch 已清除时才为高。UCC27624 的 ENA/ENB 内部约 200 kΩ 上拉，四路各加 10 kΩ 外部下拉，避免无电、复位、下载或 latch 高阻时默认导通。`DRIVER_EN_SAFE` 另加外部下拉；任何 MCU 未初始化状态都必须是关闭态。
+`DRIVER_EN_SAFE` 只有在请求有效、comparator 正常且 fault latch 已清除时才为高，并在用户交互板生成后经板对板连接器送到功率板。UCC27624 的 ENA/ENB 内部约 200 kΩ 上拉，四路各加 10 kΩ 外部下拉，避免用户交互板无电、未连接、复位、下载或高阻时默认导通。任何 MCU 未初始化状态都必须是关闭态。
 
 ## 3. UCC27624 选型与连接
 
@@ -89,7 +92,8 @@ WELD_DRAIN Kelvin ── RDP 1.00 kΩ ──┬── INA240 IN+
                                     └── RDN 1.00 kΩ ── AGND
 MOSFET source Kelvin ── RSP 1.00 kΩ ──┬── INA240 IN−
                                        └── RSN 1.00 kΩ ── AGND
-INA240 OUT ── OC_SENSE → 1/2 分压 → LM393DGKR −IN（功率 PCB 本地）；同一节点另出 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0
+INA240 OUT ── ISENSE_AMP → 板对板 → ESP32 GPIO1/ADC1_CH0
+DRV5055A4 夹具 ── HALL_ISENSE → 用户交互板 → 1/2 分压 → LM393DGKR −IN；同一节点经 0 Ω/DNI 作为 ADC 备选输入
 ```
 
 其中 `x` 取 1–4。Q1–Q4 均为 [HYG006N04LS1TA](../selection/mosfet.md)，每只的 Pin 1 是栅极，Pin 2–3 只承担 Kelvin 栅极回流，Pin 4–8 是大电流源极，Tab 是漏极；不能把 Pin 2–3 与 Pin 4–8 的走线在器件外任意合并。四只 MOSFET 的漏极 Tab 必须全部接 `WELD_DRAIN`，四只功率源极 Pin 4–8 必须全部接 `GND_PWR`。
@@ -98,7 +102,7 @@ INA240 OUT ── OC_SENSE → 1/2 分压 → LM393DGKR −IN（功率 PCB 本�
 
 续流二极管为 10 只 `D_FW1`–`D_FW10`（SB2060L，TO-277，背面焊片为阴极）：阳极全部接 `WELD_DRAIN`，阴极焊片全部接 `PACK_P`。MOSFET 关断瞬间，焊接回路电感电流经 `WELD_DRAIN → D_FWx → PACK_P → 焊笔/工件 → WELD_DRAIN` 续流，不经过电容组或已关断的 MOSFET；二极管极性不能反接。
 
-触点检测分压网络不是 MOSFET 的功率采样电阻；对应方案的 `CH32_CONTACT_SENSE` 或 `ESP32_CONTACT_SENSE` 只做接触确认，完整拓扑、取值和布局见 [触发与联锁](trigger-and-interlock.md) §3.2。电流测量的 INA240 则单独以 `WELD_DRAIN` 与功率源极 Kelvin 点作差分输入，不能把接触检测电阻当作电流分流器。INA240 及其两路输入分压、LM393DGKR、OC_REF、故障锁存和 driver permit 均放在功率 PCB；跨板网络以 [板对板连接器网络](board-to-board.md) 为准，只有已放大/已分压的采样信号、状态和控制/电源网络通过板对板连接器到 ESP32 控制 PCB。
+触点检测分压网络不是 MOSFET 的功率采样电阻；对应方案的 `CH32_CONTACT_SENSE` 或 `ESP32_CONTACT_SENSE` 只做接触确认，完整拓扑、取值和布局见 [触发与联锁](trigger-and-interlock.md) §3.2。电流测量的 INA240 则单独以 `WELD_DRAIN` 与功率源极 Kelvin 点作差分输入，不能把接触检测电阻当作电流分流器。INA240 及其两路输入分压放在功率 PCB；`LM393DGKR`、`OC_REF`、故障锁存、driver permit 和 `DRV5055A4` 接口放在用户交互板；`DRV5055A4` 夹具本身不在功率板。跨板网络以 [板对板连接器网络](board-to-board.md) 为准。
 
 ## 5. 栅极负载与驱动能力
 
@@ -110,9 +114,9 @@ $$\tau=(R_g+R_{ext})\cdot C_{iss}=(3.2+2.2)\ \Omega\times15.4\ \text{nF}=83\ \te
 
 ## 6. 外部安全许可与主过流关断
 
-`DRIVER_EN_SAFE` 由独立的过流保护链路产生，接 UCC27624 U1/U2 的 `ENA/ENB`。完整拓扑、`OC_GOOD` / `OC_LATCH_OK` 定义、锁存真值表、清除条件和许可逻辑见 [过流保护设计](overcurrent-protection.md)；本节不再重复。
+`DRIVER_EN_SAFE` 由用户交互板上的独立过流保护链路产生，经板对板连接器接 UCC27624 U1/U2 的 `ENA/ENB`。完整拓扑、`OC_GOOD` / `OC_LATCH_OK` 定义、锁存真值表、清除条件和许可逻辑见 [过流保护设计](overcurrent-protection.md)；本节不再重复。
 
-UCC27624 的四个 `ENx` 各放置 10 kΩ 外部下拉，保证 latch/MCU 无电时关闭。保护链路位于功率板本地，不经过板对板连接器、ADC、I²C、CPU 或 FreeRTOS。器件选型依据见 [过流比较器与故障锁存选型](../selection/overcurrent.md)；PCB 放置见 [PCB 布局](pcb-layout.md)。
+UCC27624 的四个 `ENx` 各放置 10 kΩ 外部下拉，保证用户交互板无电、未连接或高阻时关闭。保护链路位于用户交互板，主关断经过板对板连接器，但不经过 ADC、I²C、CPU 或 FreeRTOS；功率板不再放置 comparator、fault latch 或 permit。器件选型依据见 [过流比较器与故障锁存选型](../selection/overcurrent.md)；PCB 放置见 [PCB 布局](pcb-layout.md)。
 
 ## 7. 关断瞬态与续流
 
@@ -200,7 +204,7 @@ ESP32 看门狗只作为监督和恢复机制，不能代替 MCPWM one-shot 或�
 | 项 | 方法 | 判据 |
 | --- | --- | --- |
 | 逻辑门限 | 3.3 V/温度范围测试 | IN/EN 满足 UCC27624 VIH/VIL |
-| 默认关闭 | ESP32 无电、复位、下载、brownout | 四路 gate 低，`DRIVER_EN_SAFE=0` |
+| 默认关闭 | 用户交互板无电/未连接、ESP32 复位/下载/brownout | 四路 gate 低，`DRIVER_EN_SAFE=0` |
 | 栅极波形 | 差分探头测 Q1–Q4 VGS | 无超过 ±20 V 振铃，四路一致 |
 | 关断电压尖峰 | 示波器测 VDS | 峰值 <15 V，有续流管时目标约 7.5 V |
 | 过流关断 | 注入 comparator 阶跃 | ENA/ENB 低，gate 关闭，不依赖 CPU |

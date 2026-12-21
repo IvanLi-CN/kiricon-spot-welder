@@ -18,11 +18,12 @@
 | 器件 | 位置 | 职责 |
 | --- | --- | --- |
 | `ESP32-S3FH4R2` | 用户交互板 | 五向摇杆、屏幕、蜂鸣器、I²C、ADC、PD policy 和焊接控制 |
+| `DRV5055A4` ×2 | 焊笔线夹具 → 用户交互板 | 线性霍尔备选电流采样与过流保护输入 |
 | `FUSB302B10MPX` | 功率板 | USB Type-C/PD PHY |
 | `UCC27624DGN` ×2 | 功率板 | 四只放电 MOSFET 的独立栅极驱动 |
-| `LM393DGKR` | 功率板 | 外部过流 comparator（双路，使用一路，另路固定偏置） |
-| `UMW SN74LVC1G00DBVR` ×2 | 功率板 | 过流 fault latch（两只单路 NAND，SOT-23-5） |
-| `SN74LVC1G11DCKR` | 功率板 | driver permit（单路 3 输入 AND） |
+| `LM393DGKR` | 用户交互板 | 外部过流 comparator（双路，使用一路，另路固定偏置） |
+| `UMW SN74LVC1G00DBVR` ×2 | 用户交互板 | 过流 fault latch（两只单路 NAND，SOT-23-5） |
+| `SN74LVC1G11DCKR` | 用户交互板 | driver permit（单路 3 输入 AND） |
 | `TPS61089RNR` | 功率板 | 10 V `GATE_VCC` |
 
 方案 B 的完整 GPIO、ADC、MCPWM、板间接口和复位边界见 [方案 B MCU 设计](../design/mcu-b.md)，引脚分配见该文档第 3 节，USB-PD 流程见 [方案 B USB PD 设计](../design/pd.md)。方案 B 的 ESP32-S3 USB Serial/JTAG 走用户交互板独立 USB-C 调试口，不复用功率板 PD USB-C 的 `D+/D−`。
@@ -37,7 +38,7 @@
 
 三套方案都必须满足：
 
-- 方案 B 的千安级过流主关断由功率板硬件 comparator 直接撤销 driver permit，不经过 ADC、CPU、I²C、UART 或 RTOS；方案 A/C 不增加外部保护器件，过流关断由 CH32 片上 `CMP2` 经内部通路触发 `TIM1` 硬件刹车，同样不经过 CPU；
+- 方案 B 的千安级过流主关断由用户交互板硬件 comparator/latch/permit 生成 `DRIVER_EN_SAFE`，经板对板送到功率板直接撤销 driver permit，不经过 ADC、CPU、I²C、UART 或 RTOS；方案 A/C 不增加外部保护器件，过流关断由 CH32 片上 `CMP2` 经内部通路触发 `TIM1` 硬件刹车，同样不经过 CPU；
 - 单体过压最终切断由 BW6103 与充电许可硬件链路完成，不依赖 MCU；
 - 方案 B 的 MCU 只发出焊接或充电请求，不能绕过硬件许可；方案 A/C 的过流刹车在芯片硬件内完成，布防/撤防窗口和恢复顺序必须按 `mcu-a.md` 3.8 执行；
 - 复位、掉电、brownout、下载、通信中断和未初始化状态默认关闭焊接与充电请求；
