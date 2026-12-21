@@ -136,7 +136,7 @@ GPIO10、16、43、44、47 均不是启动绑带脚；GPIO0/3/45/46 保持不接
 
 GPIO39/GPIO15 的 `WELD_PWM_A/B` 使用 MCPWM 硬件 timer/operator/event 产生单次波形；联动模式下两路使用同一 MCPWM 时间基准并配置相同动作，独立模式下可分别配置；预焊、间隔和主焊段不得依赖普通任务延时、软件忙等或 GPIO 翻转。GPIO40 只是 `DRIVER_EN_REQ`，真正的 `DRIVER_EN_SAFE` 在功率板由硬件许可逻辑生成。
 
-GPIO42 接收功率板持续有效的 `OC_FAULT_MON`，配置 MCPWM `FAULT0` 作为二级 one-shot/force-low。GPIO41 只有在波形停止、GPIO40 已撤销、MCPWM 已停止且确认 `OC_GOOD=1` 后才允许输出故障清除脉冲；`OC_GOOD=0` 时不得清除，否则交叉 NAND 在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。脉冲结束后读取 GPIO42 确认故障已释放；若仍为低，不得重试或继续焊接。
+GPIO42 接收功率板持续有效的 `OC_FAULT_MON`，配置 MCPWM `FAULT0` 作为二级 one-shot/force-low。GPIO41 只有在波形停止、GPIO40 已撤销、MCPWM 已停止且 `ISENSE_AMP` 电流已回零、`OC_FAULT_MON` 已释放后才允许输出故障清除脉冲；ESP32 不能直接读取 `OC_GOOD`，若过流仍存在，交叉 NAND 会在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。脉冲结束后读取 GPIO42 确认故障已释放；若仍为低，不得重试或继续焊接。
 
 ## 5. I²C、PD 与板间边界
 

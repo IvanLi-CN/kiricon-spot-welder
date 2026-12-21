@@ -24,7 +24,7 @@
 | **TOLL/TO-277 装配** | 需首板验证回流焊/热风工艺 | 首板逐只测通断和热循环 | 能否可靠焊接 |
 | 四管均流 | 目标最大/最小 <1.5 | 每只 Kelvin 测电流 | MOSFET SOA、热和校准 |
 | UCC27624 EN 默认态 | 外部 EN 与 permit 下拉；UVLO 保持低 | ESP32 无电、reset、brownout、下载、UVLO 测试 | 防止误导通 |
-| LM393 过流门槛 | `OC_REF` 暂按 2000–2500 A 窗口；`OC_SENSE`/`OC_REF` 均经 1/2 衰减，比较器阈值约 1.125–1.405 V | 校准衰减输入并注入阶跃，测 comparator 输出 | 动作点与误报 |
+| LM393 过流门槛 | `OC_REF` 暂按 2000–2500 A 窗口；`OC_REF` 由 3V3 经 1.00 kΩ / 523 Ω 分压（约 1.133 V），`OC_SENSE` 经 1/2 衰减后约 1.125–1.405 V | 校准衰减输入并注入阶跃，测 comparator 输出 | 动作点与误报 |
 | NAND SR latch 极性 | `SN74LVC1G00DBVR` ×2；`OC_GOOD`/`FAULT_CLEAR_N`/`OC_LATCH_OK` 方程已定义 | 原理图真值表检查及上电测试 | latch 方向与启动态 |
 | DRIVER_EN_SAFE | 单路 3 输入 AND `SN74LVC1G11DCKR` | 逐项枚举请求、过流、锁存、复位组合 | 主关断逻辑正确性 |
 | 主关断链路 | comparator→permit→UCC27624 EN→gate | 同屏测 comparator、latch、EN、gate、VDS | 总关断时间 |

@@ -43,12 +43,17 @@ MCPWM fault 输入经过 GPIO Matrix 同步，不能把任意窄 comparator 脉�
 ## 5. 外部保护链路
 
 ```text
-INA240A1 → OC_SENSE 1/2 分压 → LM393DGKR OC_GOOD
-                                      ├→ SN74LVC1G11DCKR DRIVER_EN_SAFE → UCC27624 EN
-                                      └→ SN74LVC1G00DBVR ×2 SR latch → OC_FAULT_MON → GPIO42 / MCPWM FAULT0
+INA240A1 → OC_SENSE 1/2 分压 → LM393DGKR +IN
+3V3 → 1.00 kΩ / 523 Ω → OC_REF → LM393DGKR −IN
+LM393DGKR OC_GOOD ─┬→ UOC2A/UOC2B 交叉 NAND → OC_LATCH_OK
+                   │            ↑ GPIO41 FAULT_CLEAR_N
+                   └→ UOC3 SN74LVC1G11DCKR → DRIVER_EN_SAFE → UCC27624 EN
+                         ↑ GPIO40 DRIVER_EN_REQ
+                         ↑ OC_LATCH_OK
+OC_LATCH_OK → GPIO42 / MCPWM FAULT0
 ```
 
-`LM393DGKR` 使用 3V3 供电、开路集电极输出和 10 kΩ 上拉，`OC_SENSE` 与 `OC_REF` 均经 1/2 衰减后送入比较器；UCC27624 的 EN、输入和栅极回路必须有外部安全默认态、UVLO、下拉、独立栅极电阻、栅源钳位和 Kelvin 回流。ESP32 GPIO 只输出 3.3 V 逻辑 PWM/请求，不直接连接 MOSFET 高压栅极。
+`LM393DGKR` 使用 3V3 供电、开路集电极输出和 10 kΩ 上拉；`OC_SENSE` 经 1/2 衰减后送入 `+IN`，`OC_REF` 由 `3V3` 经 `1.00 kΩ / 523 Ω` 分压直接送入 `−IN`，不再衰减；UCC27624 的 EN、输入和栅极回路必须有外部安全默认态、UVLO、下拉、独立栅极电阻、栅源钳位和 Kelvin 回流。ESP32 GPIO 只输出 3.3 V 逻辑 PWM/请求，不直接连接 MOSFET 高压栅极。
 
 ## 6. FUSB302B 分工
 

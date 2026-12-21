@@ -24,9 +24,9 @@ GND_PWR    ── Kelvin ── 对称输入分压 ── INA240A1 ──┘    
                                                            └── 功率 PCB：OC_SENSE → 1/2 分压 → LM393DGKR +IN
 
 功率 PCB 本地保护：
-OC_REF ── 1/2 分压 ─────────────────── LM393DGKR −IN
-LM393DGKR OC_GOOD ──┬── SN74LVC1G11DCKR ── DRIVER_EN_SAFE ── UCC27624 EN
-                    └── SN74LVC1G00DBVR ×2 SR latch ── OC_FAULT_MON ── MCU GPIO42 / MCPWM FAULT0
+OC_REF（3V3 经 1.00 kΩ / 523 Ω 分压）── LM393DGKR −IN
+LM393DGKR OC_GOOD（10 kΩ 上拉至 3V3）──┬── SN74LVC1G11DCKR ── DRIVER_EN_SAFE ── UCC27624 EN
+                                         └── SN74LVC1G00DBVR ×2 SR latch ── OC_FAULT_MON ── MCU GPIO42 / MCPWM FAULT0
 
 MCU PCB ── WELD_PWM_A、WELD_PWM_B、DRIVER_EN_REQ、FAULT_CLEAR_N ── 板对板连接器 ── 功率 PCB
 功率 PCB ── ISENSE_AMP、OC_FAULT_MON ── 板对板连接器 ── MCU PCB
@@ -50,8 +50,8 @@ INA240、LM393DGKR、SN74LVC1G00DBVR ×2、SN74LVC1G11DCKR 和 UCC27624 属于�
                     │                                                         │
           ISENSE_AMP → 板对板 → MCU PCB GPIO1/ADC1_CH0            OC_SENSE（本地短线）
                                                                           ↓
-                                                         LM393DGKR comparator（OC_SENSE/OC_REF 均 1/2 衰减）
-                                                           +IN=OC_SENSE_CMP, −IN=OC_REF_CMP
+                                                         LM393DGKR comparator（仅 OC_SENSE 1/2 衰减，OC_REF 直入 −IN）
+                                                           +IN=OC_SENSE/2, −IN=OC_REF
                                                                           │ OC_GOOD
                                                ┌──────────────────────────┴──────────────────┐
                                                ↓                                             ↓
@@ -65,7 +65,7 @@ MCU PCB → 板对板 → 功率 PCB：GPIO39 WELD_PWM_A、GPIO15 WELD_PWM_B、G
 功率 PCB → 板对板 → MCU PCB：GPIO5 ESP32_CONTACT_SENSE（触点检测），另有 ISENSE_AMP、OC_FAULT_MON
 ```
 
-功率 PCB 放置 INA240A1、输入分压/滤波、OC_SENSE/OC_REF 的 1/2 衰减、LM393DGKR、OC_REF、SR latch、permit logic 和 UCC27624；过流主关断在功率板本地闭环。板对板连接器传输的网络以 [板对板连接器网络](board-to-board.md) 为准；功率板只发送已放大或已分压的信号、状态和控制请求，不承载原始开关节点或 INA240 输入。
+功率 PCB 放置 INA240A1、输入分压/滤波、OC_SENSE 的 1/2 衰减、OC_REF 分压、LM393DGKR、SR latch、permit logic 和 UCC27624；过流主关断在功率板本地闭环。板对板连接器传输的网络以 [板对板连接器网络](board-to-board.md) 为准；功率板只发送已放大或已分压的信号、状态和控制请求，不承载原始开关节点或 INA240 输入。
 
 固定 MCU 信号映射以 [mcu-b.md](mcu-b.md) 为准：`ISENSE_AMP` → ESP32 GPIO1/ADC1_CH0（100 kSPS DMA），`OC_FAULT_MON` → GPIO42/MCPWM FAULT0，`ESP32_CONTACT_SENSE` → GPIO5/ADC1_CH4，`WELD_PWM_A` → GPIO39，`WELD_PWM_B` → GPIO15，`DRIVER_EN_REQ` → GPIO40，`FAULT_CLEAR_N` → GPIO41。其他模拟测点仅在传感器与 MCU 不在同一块 PCB 时跨板传输；实际跨板网络以 [板对板连接器网络](board-to-board.md) 为准，不得默认为本地信号。
 
@@ -75,10 +75,10 @@ MCU PCB → 板对板 → 功率 PCB：GPIO39 WELD_PWM_A、GPIO15 WELD_PWM_B、G
 
 ```text
 INA240A1 OUT ──┬── 100 Ω ──┬──► CH32 PA8 / ADC_IN7（ISENSE_AMP）
-               │           └── 1 nF ── GND_PWR_SENSE_REF
+               │           └── 1 nF ── AGND
                │
-               └── 47 kΩ ──┬── 10 kΩ ── GND_PWR_SENSE_REF
-                            ├── 100 pF ── GND_PWR_SENSE_REF
+               └── 47 kΩ ──┬── 10 kΩ ── AGND
+                            ├── 100 pF ── AGND
                             └──► CH32 ISP1 pin 32（ISENSE_CMP）
                                       │
                                       ▼
@@ -103,28 +103,28 @@ INA240A1 OUT ──┬── 100 Ω ──┬──► CH32 PA8 / ADC_IN7（ISEN
 
 ### 2.2 模拟参考地的单点连接
 
-采样链涉及四个地/参考名，必须按下面的关系收敛到一点，否则电流采样增益和过流阈值都会随回流偏移：
+采样链涉及三个地/参考名，必须按下面的关系收敛到一点，否则电流采样增益和过流阈值都会随回流偏移：
 
 | 名称 | 范围 | 连接 |
 | --- | --- | --- |
-| `GND_PWR_SENSE_REF` | 功率板本地模拟参考 | 连接 RDN/RSN 分压下臂、INA240 `GND/REF1/REF2/NC`、`VS` 去耦回流，以及方案 A/C 的 `ISENSE_AMP`/`ISENSE_CMP` 滤波电容 |
+| `AGND` | 功率板本地模拟参考；方案 B 经板对板延伸到 MCU 板 | 连接 RDN/RSN 分压下臂、INA240 `GND/REF1/REF2/NC`、`VS` 去耦回流、方案 B 的 LM393 分压下臂与去耦，以及方案 A/C 的 `ISENSE_AMP`/`ISENSE_CMP` 滤波电容 |
 | `GND_KELVIN` | 功率板 Kelvin 源极回流 | 连接 Q1–Q4 的 Pin 2–3、栅极下拉和 18 V 稳压管回流 |
 | `GND_PWR` | 功率大电流回流 | 连接 PACK_N 与 Q1–Q4 功率源极 Pin 4–8 |
-| `AGND_SENSE` | 跨板模拟参考 | 方案 B 把 `GND_PWR_SENSE_REF` 的电位引到 MCU 板，作为 ESP32 ADC 参考地 |
 
 单点规则：
 
 ```text
 GND_KELVIN ──┐
 GND_PWR ─────┼── GND_STAR（唯一汇接点，位于电容组负极/功率回流端）
-GND_PWR_SENSE_REF ──┘
-                         └── AGND_SENSE ── 板对板 ── MCU 板模拟地
+AGND ────────┘
+
+方案 B：AGND ── 板对板连接器 ── MCU 板模拟地
 ```
 
-- `GND_STAR` 是唯一汇接点，`GND_KELVIN`、`GND_PWR`、`GND_PWR_SENSE_REF` 只在此处相连；原理图用明确的 net-tie 表达，不放置第二个连接点。
-- `AGND_SENSE` 是 `GND_PWR_SENSE_REF` 在同一星点的跨板延伸，只用于方案 B；方案 A/C 不需要跨板，`ISENSE_AMP`/`ISENSE_CMP` 直接以本板 `GND_PWR_SENSE_REF` 为参考。
-- MCU 板收到 `AGND_SENSE` 后按 MCU 板自身的单点规则接控制地，不得再用功率大电流回流路径作为 ADC 回流。
-- `GND_PWR_SENSE_REF` 不是独立浮地网络，也不是临时网络；它必须经 `GND_STAR` 回到功率地。
+- `GND_STAR` 是唯一汇接点，`GND_KELVIN`、`GND_PWR`、`AGND` 只在此处相连；原理图用明确的 net-tie 表达，不放置第二个连接点。
+- `AGND` 是功率板模拟参考网；方案 B 从 `GND_STAR` 处经板对板连接器延伸到 MCU 板，作为 ESP32 ADC 的模拟参考地；方案 A/C 不需要跨板，`ISENSE_AMP`/`ISENSE_CMP` 直接以本板 `AGND` 为参考。
+- MCU 板收到 `AGND` 后按 MCU 板自身的单点规则接控制地，不得再用功率大电流回流路径作为 ADC 回流。
+- `AGND` 不是独立浮地网络，也不是临时网络；它必须经 `GND_STAR` 回到功率地。
 
 测量对象是 **4 只 MOSFET 并联后的 $V_{DS}$**，用已知的 $R_{DS(on)}$ 反推电流：
 
@@ -156,16 +156,16 @@ $I=\frac{V_{DS}}{R_{DS(on)}}$
 
 | 引脚 | 名称 | 连接 |
 | ---: | --- | --- |
-| 1 | NC | 接 `GND_PWR_SENSE_REF`，按数据手册要求不要悬空 |
+| 1 | NC | 接 `AGND`，按数据手册要求不要悬空 |
 | 2 | IN+ | 接 `RDP/RDN` 分压中点，来自 `WELD_DRAIN` Kelvin |
 | 3 | IN− | 接 `RSP/RSN` 分压中点，来自 MOSFET 源极 Kelvin / `GND_PWR` |
-| 4 | GND | 接 `GND_PWR_SENSE_REF` |
+| 4 | GND | 接 `AGND` |
 | 5 | VS | 接 `3V3`，就近放 100 nF 到 pin 4 |
-| 6 | REF2 | 接 `GND_PWR_SENSE_REF` |
-| 7 | REF1 | 接 `GND_PWR_SENSE_REF` |
+| 6 | REF2 | 接 `AGND` |
+| 7 | REF1 | 接 `AGND` |
 | 8 | OUT | 接 `ISENSE_AMP`，同时在功率板上分叉到 `OC_SENSE`（方案 B）或 `ISENSE_CMP`（方案 A/C） |
 
-`REF1` 和 `REF2` 都接地，输出为单向、地参考信号。`GND_PWR_SENSE_REF` 不是临时网络，而是功率板本地的模拟参考网：它连接 `RDN/RSN` 分压下臂、INA240 的 `GND`、`REF1`、`REF2`、`NC` 和 `VS` 去耦回流，不连接其他芯片。它必须在 `GND_STAR`（功率源极 Kelvin 与 `GND_PWR` 的单点汇接处，见 [gate-drive.md](gate-drive.md) §4）单点汇入功率地，不能在 MCU 板或板对板连接器上另接地；`VS` 去耦和 INA240 的 GND 都必须回到这个参考点。
+`REF1` 和 `REF2` 都接地，输出为单向、地参考信号。`AGND` 不是临时网络，而是功率板本地的模拟参考网：它连接 `RDN/RSN` 分压下臂、INA240 的 `GND`、`REF1`、`REF2`、`NC`、`VS` 去耦回流，以及方案 B 的 LM393 分压下臂和去耦。它必须在 `GND_STAR`（功率源极 Kelvin 与 `GND_PWR` 的单点汇接处，见 [gate-drive.md](gate-drive.md) §4）单点汇入功率地，不能在 MCU 板或板对板连接器上另接地；方案 B 另经板对板连接器把 `AGND` 延伸到 MCU 板作为 ADC 模拟参考地，方案 A/C 不需要跨板。`VS` 去耦和 INA240 的 GND 都必须回到这个参考点。
 
 注意：`INA240A1` 的 D（SOIC-8）封装引脚排列与 PW（TSSOP-8）不同；如果 PCB 使用 SOIC-8，必须按数据手册重新映射，不能沿用本表。
 
@@ -177,12 +177,12 @@ $I=\frac{V_{DS}}{R_{DS(on)}}$
 WELD_DRAIN Kelvin ── RDP 1.00 kΩ ──┬── INA240 IN+
                                     RDN 1.00 kΩ
                                      │
-GND_PWR_SENSE_REF ──────────────────┴───┐
+AGND ───────────────────────────────┴───┐
                                         │
 MOSFET source Kelvin ── RSP 1.00 kΩ ──┬── INA240 IN−
                                       RSN 1.00 kΩ
                                        │
-GND_PWR_SENSE_REF ────────────────────┘
+AGND ─────────────────────────────────┘
 
 INA240 OUT ──┬── OC_SENSE → 1/2 分压 → LM393DGKR +IN（功率板本地）
              └── ISENSE_AMP → 板对板 → ESP32 GPIO1/ADC1_CH0
@@ -192,7 +192,7 @@ INA240 OUT ──┬── OC_SENSE → 1/2 分压 → LM393DGKR +IN（功率板
 
 $$V_{IN+}=\frac{V_D}{2},\qquad V_{IN-}=\frac{V_S}{2},\qquad V_{IN+}-V_{IN-}=\frac{V_{DS}}{2}$$
 
-RDP/RDN 与 RSP/RSN 构成两路相同的 1/2 衰减器；每一路下臂接功率板本地 `GND_PWR_SENSE_REF`，该参考点以 Kelvin 方式回到 MOSFET 功率源极/`GND_PWR` 星点，不接 MCU 板远端地。两路上下臂分别匹配（0.1%），并与 INA240 输入串联电阻和滤波元件成对布局。电阻值固定为 RDP = RDN = RSP = RSN = 1.00 kΩ。INA240 `REF1`、`REF2` 接地，输出为单向地参考信号。
+RDP/RDN 与 RSP/RSN 构成两路相同的 1/2 衰减器；每一路下臂接功率板本地 `AGND`，该参考点以 Kelvin 方式回到 MOSFET 功率源极/`GND_PWR` 星点，不接 MCU 板远端地。两路上下臂分别匹配（0.1%），并与 INA240 输入串联电阻和滤波元件成对布局。电阻值固定为 RDP = RDN = RSP = RSN = 1.00 kΩ。INA240 `REF1`、`REF2` 接地，输出为单向地参考信号。
 
 ### 3.2.1 双 PCB 的器件位置
 
@@ -200,9 +200,9 @@ INA240A1、四个输入分压电阻和 INA240 输入滤波元件全部放在功�
 
 功率板上的布局顺序为：MOSFET Kelvin 取样点 → RDP/RSP 串联输入电阻 → 两路匹配的 Rtop/Rbottom 分压节点 → INA240 IN+/IN−。两路输入走线等长、紧耦合、远离栅极和续流回路；输入滤波电容紧贴 INA240 引脚，INA240 的 VS 去耦也放在功率板上紧贴电源引脚。
 
-板对板连接器只传输 [板对板连接器网络](board-to-board.md) 表格定义的网络：已放大的电流/触点/分压模拟信号、故障状态、控制逻辑、I²C 和低噪声电源。每条高速信号都应安排相邻地回流针脚；`3V3` 由功率板送至 MCU 板，`AGND_SENSE` 与 `GND` 分开回流。`AGND_SENSE` 由功率板的 `GND_PWR_SENSE_REF` 在 `GND_STAR` 单点处引出，是同一参考地的跨板延伸；`GND_PWR_SENSE_REF`、`AGND_SENSE` 与 `GND_STAR` 之间只允许这一个连接点。`ESP32_CONTACT_SENSE` 是功率板上的方案 B 触点检测分压输出，接 ESP32 GPIO5/ADC1_CH4，不属于 INA240 电流测量输入。不要把 `WELD_DRAIN`、功率源极、原始 IN+/IN−、高阻分压节点或 `OC_REF` 引到 MCU PCB；这些节点在高 $di/dt$ 环境下会把功率瞬态带入 MCU 板。
+板对板连接器只传输 [板对板连接器网络](board-to-board.md) 表格定义的网络：已放大的电流/触点/分压模拟信号、故障状态、控制逻辑、I²C 和低噪声电源。`3V3` 由功率板送至 MCU 板，`AGND` 与 `GND` 分开回流。`AGND` 由功率板的 `GND_STAR` 单点处引出，是同一参考地的跨板延伸；`AGND` 与 `GND_STAR` 之间只允许这一个连接点。`ESP32_CONTACT_SENSE` 是功率板上的方案 B 触点检测分压输出，接 ESP32 GPIO5/ADC1_CH4，不属于 INA240 电流测量输入。不要把 `WELD_DRAIN`、功率源极、原始 IN+/IN−、高阻分压节点或 `OC_REF` 引到 MCU PCB；这些节点在高 $di/dt$ 环境下会把功率瞬态带入 MCU 板。
 
-MCU PCB 只放置 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0 之间的可选小 RC/串联电阻，并将其放在 ADC 引脚附近；不在 MCU PCB 上重新分压或重新放大。ADC 参考地从连接器的 `AGND_SENSE` 进入 MCU 模拟地，再按 MCU 板的单点接地规则连接，不能使用功率大电流回流路径作为 ADC 回流。LM393DGKR、`OC_REF`、SN74LVC1G00DBVR ×2 和 SN74LVC1G11DCKR 均放在功率 PCB 上，紧靠 INA240 输出和 UCC27624 的 EN 许可输入；INA240 输出在功率板上分为进入 LM393DGKR 的本地短支路和送往 MCU 板的 `ISENSE_AMP` 支路，不能先跨板再返回功率板做比较。全部跨板信号以 [板对板连接器网络](board-to-board.md) 为准，并为每条高速逻辑线安排相邻地回流针脚。
+MCU PCB 只放置 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0 之间的可选小 RC/串联电阻，并将其放在 ADC 引脚附近；不在 MCU PCB 上重新分压或重新放大。ADC 参考地从连接器的 `AGND` 进入 MCU 模拟地，再按 MCU 板的单点接地规则连接，不能使用功率大电流回流路径作为 ADC 回流。LM393DGKR、`OC_REF`、SN74LVC1G00DBVR ×2 和 SN74LVC1G11DCKR 均放在功率 PCB 上，紧靠 INA240 输出和 UCC27624 的 EN 许可输入；INA240 输出在功率板上分为进入 LM393DGKR 的本地短支路和送往 MCU 板的 `ISENSE_AMP` 支路，不能先跨板再返回功率板做比较。全部跨板信号以 [板对板连接器网络](board-to-board.md) 为准。
 
 ### 3.3 信号链与 ADC 量程
 
@@ -406,4 +406,4 @@ $$R_{DS}=\frac{\int V_{DS}\,dt}{C\cdot\Delta V}$$
 | INA240 关断过载恢复时间 | 决定开通后的 sampling blanking；目标先按 20–30 µs 验证 |
 | 4 只并联的不均流 | 影响 $R_{DS}$ 的有效值，自校准会自动吸收 |
 | 输入分压 | 1 kΩ / 1 kΩ，每支路约 2.95 mA；作为固定设计负载纳入触点检测网络 |
-| LM393DGKR OC_REF/输入衰减与噪声 | 2000–2500 A 窗口、1/2 衰减（约 1.125–1.405 V）与迟滞/滤波需首板确认 |
+| LM393DGKR OC_REF/输入衰减与噪声 | 2000–2500 A 窗口；`OC_REF` 约 1.133 V（523 Ω 下臂），`OC_SENSE` 经 1/2 衰减后约 1.125–1.405 V；阈值与滤波需首板确认 |

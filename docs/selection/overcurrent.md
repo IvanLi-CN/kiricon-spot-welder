@@ -6,9 +6,9 @@
 
 | 位号 | 料号 | 封装 | 职责 |
 | --- | --- | --- | --- |
-| UOC1 | `LM393DGKR` | VSSOP-8 | 双路比较器，使用其中一路产生 `OC_GOOD` |
-| UOC2A/UOC2B | `UMW SN74LVC1G00DBVR` ×2 | SOT-23-5 | 两只单路 2 输入 NAND，构成交叉 SR latch |
-| UOC3 | `SN74LVC1G11DCKR` | SC-70-6 | 单路 3 输入正与门，生成最终 `DRIVER_EN_SAFE` |
+| UOC1 | `LM393DGKR` | VSSOP-8 | 双路比较器（使用其中一路） |
+| UOC2A/UOC2B | `UMW SN74LVC1G00DBVR` ×2 | SOT-23-5 | 单路 2 输入 NAND |
+| UOC3 | `SN74LVC1G11DCKR` | SC-70-6 | 单路 3 输入正与门 |
 
 ## 2. 选型理由
 

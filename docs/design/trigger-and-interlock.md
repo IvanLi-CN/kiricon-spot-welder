@@ -114,16 +114,16 @@
 方案 B：
 
 ```text
-WELD_DRAIN ──┬── R_DRAIN_DET 100 kΩ ── GND_PWR_SENSE_REF
-             └── 200 kΩ ──┬── 100 kΩ ── GND_PWR_SENSE_REF
+WELD_DRAIN ──┬── R_DRAIN_DET 100 kΩ ── AGND
+             └── 200 kΩ ──┬── 100 kΩ ── AGND
                            └── ESP32_CONTACT_SENSE → ESP32 GPIO5/ADC1_CH4
 ```
 
 方案 A/C：
 
 ```text
-WELD_DRAIN ──┬── R_DRAIN_DET 100 kΩ ── GND_PWR_SENSE_REF
-             └── 47 kΩ ──┬── 43 kΩ ── GND_PWR_SENSE_REF
+WELD_DRAIN ──┬── R_DRAIN_DET 100 kΩ ── AGND
+             └── 47 kΩ ──┬── 43 kΩ ── AGND
                           └── CH32_CONTACT_SENSE → CH32 PA7/ADC_IN2
 ```
 

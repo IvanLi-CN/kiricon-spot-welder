@@ -6,10 +6,9 @@
 
 **`UCC27624DGN` ×2**，双通道低边 MOSFET driver，共四路独立输出，VSSOP-8 PowerPAD 封装。
 
-| 位号 | 料号 | 通道 | 负载 |
-| --- | --- | --- | --- |
-| U1 | `UCC27624DGN` | INA → OUTA，INB → OUTB | Q1、Q2 |
-| U2 | `UCC27624DGN` | INA → OUTA，INB → OUTB | Q3、Q4 |
+| 位号 | 料号 | 封装 | 数量 |
+| --- | --- | --- | ---: |
+| U1、U2 | `UCC27624DGN` | VSSOP-8 PowerPAD | 2 |
 
 ## 2. 选型依据
 

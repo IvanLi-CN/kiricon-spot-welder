@@ -104,7 +104,7 @@ BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给 TP
 
 ### 4.3 控制地与模拟地
 
-Wi-Fi 射频回流、ADC 模拟地、FUSB CC/I²C 和 gate driver 回流不能共用高 $di/dt$ 的功率路径。功率板的模拟参考网为 `GND_PWR_SENSE_REF`，它连接 INA240 的 `GND/REF1/REF2/NC`、分压下臂和去耦回流，并在 `GND_STAR` 单点汇入功率地；`AGND_SENSE` 就是该参考点在 `GND_STAR` 处引出的跨板延伸，经板对板连接器进入 MCU 板后再按 MCU 板单点规则接控制地。`GND_KELVIN`、`GND_PWR` 和 `GND_STAR` 的关系见 [gate-drive.md](gate-drive.md)。
+Wi-Fi 射频回流、ADC 模拟地、FUSB CC/I²C 和 gate driver 回流不能共用高 $di/dt$ 的功率路径。功率板的模拟参考网为 `AGND`，它连接 INA240 的 `GND/REF1/REF2/NC`、分压下臂和去耦回流，并在 `GND_STAR` 单点汇入功率地；方案 B 的 `AGND` 在 `GND_STAR` 处经板对板连接器延伸到 MCU 板，作为 ESP32 ADC 模拟参考地，进入 MCU 板后再按 MCU 板单点规则接控制地。`GND_KELVIN`、`GND_PWR` 和 `GND_STAR` 的关系见 [gate-drive.md](gate-drive.md)。
 
 ## 5. 栅极驱动电源：TPS61089（方案 B）
 

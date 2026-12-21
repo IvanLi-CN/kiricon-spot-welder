@@ -23,7 +23,8 @@
 ESP32 GPIO39 WELD_PWM_A ───────────→ UCC27624 U1 INA/INB（Q1/Q2）
 ESP32 GPIO15 WELD_PWM_B ───────────→ UCC27624 U2 INA/INB（Q3/Q4）
 ESP32 GPIO40 DRIVER_EN_REQ ────────→ SN74LVC1G11DCKR
-LM393DGKR OC_GOOD ──────────────────→ SN74LVC1G11DCKR + SR latch
+LM393DGKR OC_GOOD ──┬───────────────→ SN74LVC1G11DCKR
+                    └───────────────→ SR latch
 SN74LVC1G00DBVR ×2 OC_LATCH_OK ────→ SN74LVC1G11DCKR
 SN74LVC1G11DCKR DRIVER_EN_SAFE ────→ UCC27624 ENA/ENB
 UCC27624 OUTA/OUTB ── R_G1..R_G4 ─→ Q1..Q4_GATE
@@ -85,9 +86,9 @@ Q1_KS..Q4_KS ── GND_KELVIN ── GND_STAR ── GND_PWR/PACK_N
 WELD_DRAIN ── D_FW1..D_FW10 阳极；D_FW1..D_FW10 阴极 ── PACK_P
 
 WELD_DRAIN Kelvin ── RDP 1.00 kΩ ──┬── INA240 IN+
-                                    └── RDN 1.00 kΩ ── GND_PWR_SENSE_REF
+                                    └── RDN 1.00 kΩ ── AGND
 MOSFET source Kelvin ── RSP 1.00 kΩ ──┬── INA240 IN−
-                                       └── RSN 1.00 kΩ ── GND_PWR_SENSE_REF
+                                       └── RSN 1.00 kΩ ── AGND
 INA240 OUT ── OC_SENSE → 1/2 分压 → LM393DGKR +IN（功率 PCB 本地）；同一节点另出 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0
 ```
 
