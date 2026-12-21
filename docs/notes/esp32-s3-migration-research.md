@@ -4,7 +4,7 @@
 
 方案 B 采用 `ESP32-S3FH4R2`、外部 MOS driver、外部 comparator/latch/permit 和 `FUSB302B`；方案 A 不使用本文的 ESP32-S3 接口。ESP32-S3 的 ADC1、MCPWM、通用定时器和 GPIO Matrix 足以承担测量、波形生成及二级 fault 处理；千安级过流主关断必须由外部 comparator 直接关闭 `UCC27624` 输出，不依赖 ADC、CPU、中断或 RTOS。FUSB302B 只承担 USB Type-C/PD PHY 与协议辅助，PD policy engine 和充电功率路径由 ESP32 固件及外部电源器件完成。
 
-**ADC 结论：** 关键高速电流采样固定使用 ADC1；总压、中点、接触、NTC、背光、GATE_VCC 和 VBUS 使用已冻结的 ADC1 慢速通道。ADC 只负责测量、记录、能量积分和软件状态判断，不承担过流硬关断。
+**ADC 结论：** 关键高速电流采样固定使用 ADC1；总压、中点、接触、NTC 和背光使用已冻结的 ADC1 慢速通道；VBUS 由 BQ25792 内置 16-bit ADC 经 I²C 读取；方案 B 的 UCC27624 VDD 直接使用 VBUS，由 UVLO 硬件保护，不做软件回读。ADC 只负责测量、记录、能量积分和软件状态判断，不承担过流硬关断。
 
 **定时器与 fault 结论：** MCPWM 负责正常焊接波形，GPIO42 接收外部锁存故障并触发 MCPWM FAULT0 的 OST/force-low。MCPWM 是二级封锁，不能替代外部 comparator 到 UCC27624 EN 的主关断链路。
 
@@ -15,7 +15,7 @@
 | 主控 | `ESP32-S3FH4R2` |
 | PD PHY | `FUSB302B10MPX`，I²C `0x24` |
 | 高速电流 ADC | GPIO1 / ADC1_CH0，100 kSPS continuous DMA |
-| 慢速 ADC | GPIO2/4/5/6/7/8/9 |
+| 慢速 ADC | GPIO2/4/5/6/7 |
 | PD 中断 | GPIO13 `FUSB302_INT_N` |
 | 共用 I²C | GPIO17 SDA、GPIO18 SCL |
 | 焊接波形 | GPIO39 `WELD_PWM_A`、GPIO15 `WELD_PWM_B` |
@@ -24,7 +24,7 @@
 | 锁存 fault | GPIO42 `OC_FAULT_MON` + MCPWM FAULT0 |
 | 外部 driver | `UCC27624DGN` ×2 |
 | 过流链路 | `LM393DGKR` → `SN74LVC1G00DBVR` ×2 / `SN74LVC1G11DCKR` |
-| 栅极电源 | `TPS61089RNR`，目标 10 V `GATE_VCC` |
+| 栅极电源 | 方案 B：`UCC27624` VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容），不增加独立转换器 |
 
 封装脚和复位安全态只以 [mcu-b.md](../design/mcu-b.md) 为准。
 

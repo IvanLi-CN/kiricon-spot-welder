@@ -50,7 +50,7 @@
 | [freewheel-diode.md](selection/freewheel-diode.md) | 续流二极管选型与数量推导 |
 | [charger.md](selection/charger.md) | 充电芯片对比 |
 | [ldo.md](selection/ldo.md) | TPS62933DRLR 3V3 选型与验收 |
-| [gate-supply.md](selection/gate-supply.md) | TPS61089RNR 10 V GATE_VCC 选型与验收 |
+| [gate-supply.md](selection/gate-supply.md) | 方案 B 栅极驱动直接使用 VBUS（12 V 标称 / 5 V 兼容）选择与验收 |
 | [protection.md](selection/protection.md) | BW6103 过压保护器件对比 |
 | [mcu-selection.md](selection/mcu-selection.md) | 方案 A/B/C MCU、外部器件和接口对比 |
 | [gate-driver.md](selection/gate-driver.md) | 方案 B 的 UCC27624DGN 外部 MOS driver 选型 |

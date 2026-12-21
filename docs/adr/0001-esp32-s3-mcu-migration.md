@@ -2,11 +2,11 @@
 
 - 状态：已接受，方案 B 器件与 pin table 已冻结
 - 日期：2026-12-15
-- 范围：方案 B 的主控、USB PD PHY、GATE_VCC、电流保护、栅极驱动与 GPIO 分配
+- 范围：方案 B 的主控、USB PD PHY、栅极驱动电源、电流保护、栅极驱动与 GPIO 分配
 
 ## 决策
 
-方案 B 的主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，栅极电源采用 `TPS61089RNR`，放电 MOSFET 栅极采用 `UCC27624DGN` ×2。快速过流主关断由位于用户交互板的 `LM393DGKR`、`UMW SN74LVC1G00DBVR` ×2 和 `SN74LVC1G11DCKR` 组成的外部硬件链路产生 `DRIVER_EN_SAFE`，经板对板送到功率板 `UCC27624` 的 `ENA/ENB`，直接关闭栅极驱动，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。方案 A 的架构边界另见 ADR 0002。
+方案 B 的主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，放电 MOSFET 栅极采用 `UCC27624DGN` ×2；`UCC27624` VDD 直接使用 `VBUS`（12 V 标称、5 V 兼容），不增加独立栅极电源转换器。快速过流主关断由位于用户交互板的 `LM393DGKR`、`UMW SN74LVC1G00DBVR` ×2 和 `SN74LVC1G11DCKR` 组成的外部硬件链路产生 `DRIVER_EN_SAFE`，经板对板送到功率板 `UCC27624` 的 `ENA/ENB`，直接关闭栅极驱动，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。方案 A 的架构边界另见 ADR 0002。
 
 ## GPIO 与调试策略
 
@@ -17,7 +17,7 @@
 | 功能 | 器件 |
 | --- | --- |
 | PD PHY | `FUSB302B10MPX`，I²C `0x24` |
-| Gate boost | `TPS61089RNR`，目标 10 V |
+| Gate supply | 无独立转换器；`UCC27624DGN` VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容） |
 | MOS driver | `UCC27624DGN` ×2，四通道独立输出 |
 | 过流 comparator | `LM393DGKR` |
 | Fault latch | `UMW SN74LVC1G00DBVR` ×2 |
@@ -33,18 +33,18 @@
 
 ## 取舍
 
-接受增加外部 comparator、fault latch、permit logic、MOS driver 和 10 V gate boost，以换取 GPIO、算力、通信、存储和 PD 扩展余量。接受 ESP32-S3 ADC 需要板级校准，且 Wi-Fi/BLE 会增加模拟噪声；ADC 只用于测量和诊断，不用于千安级过流主保护。
+接受增加外部 comparator、fault latch、permit logic 和 MOS driver，以换取 GPIO、算力、通信、存储和 PD 扩展余量；方案 B 的 UCC27624 VDD 直接使用 VBUS，不增加独立栅极电源转换器。接受 ESP32-S3 ADC 需要板级校准，且 Wi-Fi/BLE 会增加模拟噪声；ADC 只用于测量和诊断，不用于千安级过流主保护。
 
 ## 后续验证
 
-具体器件和 GPIO 已冻结，但首板仍必须完成：过流主链路总延迟、MCPWM fault、单次波形不重复、UCC27624 默认关闭、TPS61089 热与瞬态、ADC1 DMA、FUSB302B PDO 协商、detach/Hard Reset 以及所有启动/复位状态测试。清单见 [open-questions.md](../notes/open-questions.md)。
+具体器件和 GPIO 已冻结，但首板仍必须完成：过流主链路总延迟、MCPWM fault、单次波形不重复、UCC27624 默认关闭、UCC27624 VDD/VBUS 在 12 V/5 V 输入下的 UVLO 和栅极波形、ADC1 DMA、FUSB302B PDO 协商、detach/Hard Reset 以及所有启动/复位状态测试。清单见 [open-questions.md](../notes/open-questions.md)。
 
 ## 依据
 
 - [ESP32-S3FH4R2 引脚分配](../design/mcu-b.md)
 - [外部栅极驱动器选型](../selection/gate-driver.md)
 - [过流比较器与故障锁存选型](../selection/overcurrent.md)
-- [GATE_VCC 选型](../selection/gate-supply.md)
+- [栅极驱动电源选择](../selection/gate-supply.md)
 - [ESP32-S3 Series Datasheet v2.2](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf)
 - [ESP32-S3 Technical Reference Manual v1.8](https://documentation.espressif.com/esp32-s3_technical_reference_manual_en.pdf)
 - [FUSB302B Datasheet Rev.5](https://www.onsemi.com/pdf/datasheet/fusb302b-d.pdf)
@@ -52,4 +52,3 @@
 - [TI LM393 Datasheet](https://www.ti.com/lit/ds/symlink/lm393.pdf)
 - [TI SN74LVC1G00 Datasheet](https://www.ti.com/lit/ds/symlink/sn74lvc1g00.pdf)
 - [TI SN74LVC1G11 Datasheet](https://www.ti.com/lit/ds/symlink/sn74lvc1g11.pdf)
-- [TI TPS61089 Datasheet](https://www.ti.com/lit/ds/symlink/tps61089.pdf)

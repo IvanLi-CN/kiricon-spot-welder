@@ -54,7 +54,7 @@
 | FUSB302B10MPX | I²C `0x24`，GPIO13 `INT_N` | 目标适配器 5/9/12 V PDO 实测 | PD 连接与地址 |
 | ESP32 PD policy | 尚未实现 | attach、capabilities、Request、Accept、PS_RDY、Hard Reset | 充电状态机 |
 | detach/Hard Reset | 尚未实测 | 充电中拔出、reset、重新协商 | 充电许可安全 |
-| VBUS 确认 | GPIO9 分压输入 | 请求档位后核对实际 VBUS | 防止错误充电档 |
+| VBUS 确认 | BQ25792 VBUS ADC（I²C 0x35，1 mV/LSB）+ FUSB302B VBUS comparator | 请求档位后核对实际 VBUS；验证 CE=0/未充电时 ADC 可读 | 防止错误充电档 |
 | I²C/INT 恢复 | GPIO17/18 共用 BQ25792，FUSB `INT_N` 开漏上拉 | bus stuck、FIFO overflow、延迟中断注入 | 协议可恢复性 |
 | 单体报警转换 | BW6103 LED→PC817C-S ×2（C1/C2 各一颗），输出 GPIO11/12 | 分别触发 C1/C2，测极性和掉电状态 | 硬件停充与故障身份 |
 | CE 默认偏置 | `BQ_CE_DRV` 经反相接口级后仍需按 BQ25792 CE 规格核定 | 上电、掉电、报警、3V3 brownout | 默认禁止充电 |
@@ -88,9 +88,8 @@
 | 封装 6 ms 脉冲能力 | Idm 2484 A 未标注脉宽；600 A 为直流额定 | 用 2 只试打 6 ms，测壳温与通断 | 能否从 ×3 降到 ×2 |
 | MOSFET 真伪/Rds | `HYG006N04LS1TA` | 抽测，>0.8 mΩ @10 V 即异常 | 开关损耗与均流 |
 | TPS62933DRLR 热 | VBUS 最高、约 740 mA budget 连续运行 | 热像/热电偶 | 控制电源余量 |
-| TPS61089 补偿与电感 | 2.2 µH 起始，COMP/RILIM/RFSW 待定 | 负载阶跃、热、过流限制 | 10 V 稳定性 |
-| GATE_VCC | 10 V 目标 | 单发/连续 50 发测轨和 UVLO | gate 波形与默认关闭 |
-| 控制轨焊接干扰 | 未测 | 单发/连续发同时测 3V3、GATE_VCC、VBUS | ADC/PD 不误判 |
+| 栅极驱动电源 | 方案 B UCC27624 VDD 直接使用 VBUS | 12 V/5 V 输入下单发/连续 50 发测 VDD、Vgs、UVLO | 12 V 下 Vgs 在钳位内，5 V 下 VDD ≥4.5 V |
+| 控制轨焊接干扰 | 未测 | 单发/连续发同时测 3V3、VBUS | ADC/PD 不误判 |
 
 ## 7. 触发与安全缺口
 
@@ -107,7 +106,7 @@
 ## 8. 当前验证顺序
 
 1. 先完成原理图/ERC、冻结 GPIO 和所有外部安全默认态核对。
-2. 再验证 TPS62933DRLR、TPS61089、UCC27624 的上电、UVLO、负载瞬态和热。
+2. 再验证 TPS62933DRLR、UCC27624 的上电、UVLO、负载瞬态和热。
 3. 单独注入 LM393 过流阶跃，确认 permit/latch/EN/gate 主链路不依赖 ESP32。
 4. 验证 GPIO1 ADC1 DMA、ADC1 慢速通道、INA240 blanking 与校准。
 5. 验证 FUSB302B PD attach/Request/Accept/PS_RDY/detach/Hard Reset 和 BQ25792 许可。

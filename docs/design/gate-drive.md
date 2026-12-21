@@ -15,6 +15,8 @@
 | $V_{GS(th)}$ | 1.3–2.4 V | — |
 | $V_{GS}$ 绝对最大 | ±20 V | — |
 
+方案 B 的 `UCC27624` VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容）；12 V 输入时 `Qg` 略高于 @10 V 表值，按规格曲线或实测复核；5 V 输入时 `Qg` 更低，但 `Rds(on)` 上升，按 @4.5 V 规格核算。
+
 每只 MOSFET 保留独立 2.2 Ω 栅极电阻、10 kΩ 栅源下拉和 18 V 栅极钳位。四只 MOSFET 不得并接到同一 driver 通道；每个 UCC27624 通道只驱动一只 MOSFET。
 
 ## 2. 驱动架构
@@ -45,7 +47,7 @@ UCC27624 OUTA/OUTB ── R_G1..R_G4 ─→ Q1..Q4_GATE
 | --- | --- |
 | 器件 | `UCC27624DGN` ×2 |
 | 封装 | VSSOP-8 PowerPAD |
-| VDD | 独立 `GATE_VCC = 10 V` |
+| VDD | 直接使用 `VBUS`：12 V 标称，5 V 必须能工作；`Vgs = VBUS` |
 | 输出 | 5 A typ source/sink peak，四路输出（A/B 两组控制） |
 | 输入 | TTL-compatible，3.3 V GPIO 可驱动 |
 | EN | 每路独立、active-high，内部约 200 kΩ 上拉 |
@@ -54,7 +56,7 @@ UCC27624 OUTA/OUTB ── R_G1..R_G4 ─→ Q1..Q4_GATE
 
 | 信号 | U1/U2 引脚 | 说明 |
 | --- | --- | --- |
-| `GATE_VCC` | pin 6 VDD | 10 V 独立 driver supply |
+| `VBUS` | pin 6 VDD | 方案 B 栅极驱动电源直接取 VBUS；12 V 标称 / 5 V 兼容 |
 | `DRIVER_EN_SAFE` | pin 1 ENA、pin 8 ENB | 两颗四路共用，active-high |
 | `WELD_PWM_A` | U1 pin 2 INA、pin 4 INB | ESP32 GPIO39，驱动 Q1/Q2；UCC 输入外接 10 kΩ 下拉 |
 | `WELD_PWM_B` | U2 pin 2 INA、pin 4 INB | ESP32 GPIO15，驱动 Q3/Q4；UCC 输入外接 10 kΩ 下拉 |
@@ -62,7 +64,7 @@ UCC27624 OUTA/OUTB ── R_G1..R_G4 ─→ Q1..Q4_GATE
 | GND | pin 3 | driver 功率地，Kelvin 回流 |
 | PowerPAD | 底部 | 按 TI layout 连接大面积 GND |
 
-每颗 UCC27624 的 VDD 放置至少 1 µF + 100 nF 去耦，PowerPAD 按 TI layout 连接大面积地。`GATE_VCC` 不从 ESP32 3V3、GPIO 或焊接储能母排取电。
+每颗 UCC27624 的 VDD 就近放置 10 µF + 100 nF 去耦，PowerPAD 按 TI layout 连接大面积地；VBUS 入口按 5 V 栅极充电瞬态实测补充 bulk。`UCC27624 VDD` 不从 ESP32 3V3、GPIO 或焊接储能母排取电。
 
 ## 4. 原理图连接拓扑
 
@@ -182,7 +184,7 @@ $$I_{test}=\sqrt{\frac{2E_{AS}}{L}}=\sqrt{\frac{2\times2.3}{1\ \text{mH}}}=68\ \
 2. brownout、硬件 reset、看门狗 reset；
 3. USB Serial/JTAG 下载器接管 GPIO；
 4. 3V3 控制轨掉电；
-5. TPS61089 或 UCC27624 VDD 低于 UVLO；
+5. UCC27624 VDD/VBUS 低于 UVLO；
 6. comparator 触发和 latch 锁存；
 7. MCPWM 任务或普通 RTOS 任务卡死。
 
@@ -212,7 +214,7 @@ ESP32 看门狗只作为监督和恢复机制，不能代替 MCPWM one-shot 或�
 | 过流关断 | 注入 comparator 阶跃 | ENA/ENB 低，gate 关闭，不依赖 CPU |
 | 总关断时间 | 同屏测 comparator、OC_LATCH、EN、gate、VDS | 得到最坏时间并满足 MOSFET SOA |
 | 四管均流 | 每只 Kelvin 测量 | 最大/最小电流比 <1.5 |
-| GATE_VCC | 单发与连续 50 发测 10 V 轨 | 不触发 UVLO，输出无危险过冲 |
+| 栅极驱动电源 | 12 V 和 5 V 输入下单发与连续 50 发测 UCC27624 VDD、Vgs 和 UVLO | 12 V 时 Vgs 不超过 ±20 V/18 V 钳位；5 V 时 VDD ≥4.5 V；输出无危险过冲 |
 | 续流网络 | 单发测二极管电流与 VDS | 钳位符合预算，器件不超温 |
 
 ## 11. 依据

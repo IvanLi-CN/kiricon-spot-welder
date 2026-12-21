@@ -260,7 +260,7 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | 保护 | 触发条件 | 动作 | 方案 B 实现（A/C 见下） | 层级 |
 | --- | --- | --- | --- | --- |
 | 单体过压 | 单体 >3.05 V | 停充 | BW6103 → 报警转换 → 74LVC08APW → CE/EN | **硬件** |
-| 总压过低 | <2.5 V（VSYSMIN） | 禁焊 | 方案 B：GPIO2/ADC1 慢速检测；方案 A/C：BQ25792 VBAT | 固件联锁；低于 2.5 V 禁焊（自放电降至此同样生效），实际阈值还需 ≥2.7 V（TPS61089 输入下限） |
+| 总压过低 | <2.5 V（VSYSMIN） | 禁焊 | 方案 B：GPIO2/ADC1 慢速检测；方案 A/C：BQ25792 VBAT | 固件联锁；低于 2.5 V 禁焊（自放电降至此同样生效），实际阈值由工艺试验确定 |
 | 过流 | `HALL_OC > OC_REF`（标称约 2105 A，trim 后按实测） | 撤销驱动许可，关闭 UCC27624 输出 | 用户交互板 LM393DGKR → SN74LVC1G11DCKR → `DRIVER_EN_SAFE` → 功率板 UCC27624 EN | **硬件** |
 | 过流锁存 | comparator 触发 | 保持 driver 关闭 | 用户交互板 SN74LVC1G00DBVR ×2；GPIO42/MCPWM FAULT0 | **硬件** |
 | 过温 | >80 ℃ | 禁焊 | NTC：方案 B GPIO6/ADC1_CH5；方案 A/C CH32 PA14/ADC_IN9 | 固件 |
@@ -301,7 +301,7 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 | SAFE/CHECK/COOLDOWN | 低 | 低 | `DRIVER_EN_SAFE=0` |
 | MCU 复位/掉电 | 高阻或低 | 外部下拉 | permit 关闭，UCC27624 EN 低 |
 | 外部过流 | 可能仍有输入 | 不论请求 | 用户交互板 LM393DGKR 直接撤销 `DRIVER_EN_SAFE`，功率板 EN 关闭，latch 保持 |
-| GATE_VCC UVLO | 不定 | 不论请求 | UCC27624 输出内部保持低 |
+| UCC27624 VDD/VBUS UVLO | 不定 | 不论请求 | UCC27624 输出内部保持低 |
 
 ### 7.4 MOSFET 短路
 

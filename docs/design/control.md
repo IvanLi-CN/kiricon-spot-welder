@@ -25,7 +25,7 @@
 
 ## 3. 充电与 PD
 
-GPIO17/18 通过共用 I²C 管理 BQ25792 和 FUSB302B，GPIO13 接 FUSB302B `INT_N`。PD policy engine 负责读取能力、选择 PDO、处理 Accept/Reject/Wait/PS_RDY、detach、超时和 Hard Reset；GPIO9 VBUS 采样正常后才允许配置充电。
+GPIO17/18 通过共用 I²C 管理 BQ25792 和 FUSB302B，GPIO13 接 FUSB302B `INT_N`。PD policy engine 负责读取能力、选择 PDO、处理 Accept/Reject/Wait/PS_RDY、detach、超时和 Hard Reset；通过 I²C 读取 BQ25792 VBUS ADC（并用 FUSB302B VBUS comparator 交叉确认）正常后才允许配置充电。
 
 GPIO14 产生单一 `CHARGE_REQ` 请求，经 74LVC08 与 `CELLS_OK` 相与形成 `CHARGE_OK`，再由两个缓冲输出分别驱动 TPS2553 EN 和 BQ25792 CE 接口级（CE 低有效，需反相）；GPIO15 用作 `WELD_PWM_B`。任意单体报警、复位或逻辑电源失电状态都必须关闭充电。
 
@@ -35,7 +35,7 @@ GPIO14 产生单一 `CHARGE_REQ` 请求，经 74LVC08 与 `CELLS_OK` 相与形�
 
 ## 5. 控制电源
 
-ESP32、FUSB302B、显示和模拟采样使用 `3V3`；UCC27624 使用独立 10 V `GATE_VCC`。控制电源与点焊功率回路分区，并由外部默认偏置保证 ESP32 上电、复位、brownout、下载期间 driver 关闭。
+ESP32、FUSB302B、显示和模拟采样使用 `3V3`；方案 B 的 `UCC27624` VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容）。控制电源与点焊功率回路分区，并由外部默认偏置保证 ESP32 上电、复位、brownout、下载期间 driver 关闭。
 
 ## 6. 保护状态显示
 

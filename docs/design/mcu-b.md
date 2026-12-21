@@ -19,7 +19,7 @@ ESP32-S3 负责：
 - 扫描五向摇杆并驱动 SPI 屏幕、蜂鸣器和状态指示；
 - 通过板间 I²C 管理 `BQ25792` 和功率板上的 `FUSB302B`；
 - 运行 USB-PD policy engine；
-- 读取板间传来的 `ISENSE_AMP`、电容电压、接触、温度、栅极电源和 VBUS 测量；`H1_OUT/H2_OUT` 从焊笔线夹具接入用户交互板并平均为 `HALL_ISENSE`，作为备选测量；
+- 读取板间传来的 `ISENSE_AMP`、电容电压、接触、温度、栅极电源测量；通过 I²C 读取 BQ25792 的 VBUS ADC；`H1_OUT/H2_OUT` 从焊笔线夹具接入用户交互板并平均为 `HALL_ISENSE`，作为备选测量；
 - 运行 SAFE、CHECK、AUTO、DEBOUNCE、COUNTDOWN、FIRING、COOLDOWN 和 FAULT 状态机；
 - 通过 MCPWM 产生预焊、间隔和主焊波形请求；
 - 产生 `CHARGE_REQ`、`DRIVER_EN_REQ` 和 `FAULT_CLEAR_N`（后两者为用户交互板本地保护链路信号）；
@@ -48,8 +48,8 @@ ESP32-S3 不负责单体过压最终切断或千安级过流主关断；过流�
 | 5 | 10 | `ESP32_CONTACT_SENSE` | ADC1_CH4，1 ms 轮询 | 模拟输入，无外部上拉 |
 | 6 | 11 | `NTC_SENSE` | ADC1_CH5，低速 | 模拟输入，无外部上拉 |
 | 7 | 12 | `BL_ISENSE` | ADC1_CH6，低速 | 模拟输入，无外部上拉 |
-| 8 | 13 | `GATE_VCC_SENSE` | ADC1_CH7，低速 | 模拟输入，无外部上拉 |
-| 9 | 14 | `VBUS_SENSE` | ADC1_CH8，低速 | 模拟输入，无外部上拉 |
+| 8 | 13 | `NC` | 不分配 | 原 `GATE_VCC_SENSE` 已移除；方案 B 的 UCC27624 VDD 直接使用 VBUS，由 UVLO 硬件保护，无软件回读 |
+| 9 | 14 | `NC` | 不分配 | 原 `VBUS_SENSE` 已移除；VBUS 由 BQ25792/FUSB302B 经 I²C 读取 |
 | 10 | 15 | `JOY_UP_N` | GPIO 输入，低有效 | 10 kΩ 外部上拉 |
 | 11 | 16 | `CELL1_OV_N` | ADC2_CH0 / 数字输入 | 外部保护级 4.7 kΩ 上拉；报警为低 |
 | 12 | 17 | `CELL2_OV_N` | ADC2_CH1 / 数字输入 | 外部保护级 4.7 kΩ 上拉；报警为低 |
@@ -157,7 +157,7 @@ I²C 总线只由当前装配方案的 MCU 驱动。方案 A 与方案 B 使用�
 | ESP32-S3 上电、复位、brownout 或下载 | GPIO 请求保持低/高阻，未初始化期间不输出焊接波形 | 用户交互板 permit 与功率板 EN 下拉保持关闭，UCC27624 输出关闭 |
 | `OC_FAULT_MON` 变低 | 停止 MCPWM、撤销请求、记录故障 | 用户交互板 comparator/latch 已撤销 `DRIVER_EN_SAFE`，功率板 EN 下拉关闭 |
 | I²C 锁死或 FUSB302 异常 | 撤销充电请求，保持功率级关闭 | 充电许可关闭，焊接请求不继续 |
-| VBUS、GATE_VCC 或 3V3 异常 | 回到 SAFE，停止焊接和充电请求 | 硬件 permit/UVLO 保持关闭 |
+| VBUS 或 3V3 异常 | 回到 SAFE，停止焊接和充电请求 | 硬件 permit/UVLO 保持关闭；UCC27624 VDD/VBUS 异常由 UVLO 独立关闭输出 |
 | 清除 fault | 仅在安全条件满足后输出 `FAULT_CLEAR_N` 脉冲 | 用户交互板 comparator 恢复后才解除锁存，`DRIVER_EN_SAFE` 才能恢复 |
 
 ESP32-S3 的 watchdog、MCPWM fault 和软件状态机不能替代用户交互板上的 comparator、fault latch、permit，以及功率板 `UCC27624` UVLO 与 EN 外部下拉。
@@ -174,7 +174,7 @@ ESP32-S3 的 watchdog、MCPWM fault 和软件状态机不能替代用户交互�
 - I²C、FUSB302 attach、PDO、Request、Accept/PS_RDY、detach 和 Hard Reset 正常；
 - USB 调试、I²C、模拟测量和故障信号在焊接干扰下满足完整性要求；
 - 屏幕、五向摇杆、蜂鸣器和功率控制同时工作时 3V3 不 brownout；
-- `GATE_VCC` 单发及连续焊接不跌出 UCC27624 UVLO。
+- VBUS/UCC27624 VDD 在 12 V 和 5 V 输入下单发及连续焊接不跌出 UCC27624 UVLO。
 
 ## 8. 依据
 

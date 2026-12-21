@@ -13,8 +13,6 @@
 | `MID_V_SENSE` | — | 功率板 → 交互板，电容组中点电压采样 |
 | `ESP32_CONTACT_SENSE` | — | 功率板 → 交互板，焊针接触检测 |
 | `NTC_SENSE` | — | 功率板 → 交互板，温度采样 |
-| `GATE_VCC_SENSE` | — | 功率板 → 交互板，栅极驱动电源电压采样 |
-| `VBUS_SENSE` | — | 功率板 → 交互板，USB VBUS 电压采样 |
 | `I2C_SDA` | — | 双向，BQ25792/FUSB302B 的 I²C 数据 |
 | `I2C_SCL` | — | 双向，BQ25792/FUSB302B 的 I²C 时钟 |
 | `FUSB302_INT_N` | — | 功率板 → 交互板，FUSB302B 中断 |

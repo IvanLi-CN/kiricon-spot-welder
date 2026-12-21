@@ -24,7 +24,7 @@
 | `LM393DGKR` | 用户交互板 | 外部过流 comparator（A 路过流，B 路 HALL_LOW_REF 低电平/夹具失效检测） |
 | `UMW SN74LVC1G00DBVR` ×2 | 用户交互板 | 过流 fault latch（两只单路 NAND，SOT-23-5） |
 | `SN74LVC1G11DCKR` | 用户交互板 | driver permit（单路 3 输入 AND） |
-| `TPS61089RNR` | 功率板 | 10 V `GATE_VCC` |
+
 
 方案 B 的完整 GPIO、ADC、MCPWM、板间接口和复位边界见 [方案 B MCU 设计](../design/mcu-b.md)，引脚分配见该文档第 3 节，USB-PD 流程见 [方案 B USB PD 设计](../design/pd.md)。方案 B 的 ESP32-S3 USB Serial/JTAG 走用户交互板独立 USB-C 调试口，不复用功率板 PD USB-C 的 `D+/D−`。
 
