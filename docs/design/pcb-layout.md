@@ -136,7 +136,7 @@ INA240 的两个输入必须 Kelvin 接到：
 
 INA240A1、输入分压电阻和输入滤波器放在功率 MOSFET PCB 上，不放在 MCU PCB 或板对板连接器另一侧。LM393DGKR、OC_SENSE 的 1/2 输入衰减和 OC_REF 分压、10 kΩ OC_GOOD 上拉、UOC2A/UOC2B（SN74LVC1G00DBVR ×2）和 UOC3 SN74LVC1G11DCKR 也放在功率 PCB 上，分别靠近 INA240 输出和 UCC27624 的 EN 许可输入；过流主关断保持在功率板本地闭环。原始 WELD_DRAIN、功率源极 Kelvin、分压高阻节点、OC_REF 和 INA240 IN+/IN− 走线均不得通过板对板排针。
 
-在功率 PCB 上，INA240 输出分成两个本地/跨板分支：短支路经 1/2 衰减送 LM393DGKR `+IN` 作为 `OC_SENSE`，另一路作为 `ISENSE_AMP` 经板对板连接器送 ESP32 GPIO1/ADC1_CH0。比较器输出 `OC_GOOD` 在本地进入 permit 与 latch；只有锁存后的 `OC_FAULT_MON` 送 MCU GPIO42/MCPWM FAULT0。
+在功率 PCB 上，INA240 输出分成两个本地/跨板分支：短支路作为 `OC_SENSE`，经 1/2 衰减送 `LM393DGKR −IN`，另一路作为 `ISENSE_AMP` 经板对板连接器送 ESP32 GPIO1/ADC1_CH0。比较器输出 `OC_GOOD` 在本地进入 permit 与 latch；只有锁存后的 `OC_FAULT_MON` 送 MCU GPIO42/MCPWM FAULT0。
 
 板对板排针传输的网络以 [板对板连接器网络](board-to-board.md) 为准：`3V3` 从功率板 TPS62933DRLR 送至 MCU 板，`AGND` 与 `GND` 分开回流并在 MCU 板单点连接。INA240 输出到 MCU ADC 的可选 RC 和串联电阻放在 MCU PCB、靠近 GPIO1/ADC1_CH0；INA240 的电源去耦放在功率 PCB、靠近 VS 引脚。功率板上的输入网络应按“Kelvin 取样点 → 对称输入分压 → INA240 输入滤波 → INA240”顺序布置，避免输入差分对跨越高电流铜排、栅极走线或续流回路。
 

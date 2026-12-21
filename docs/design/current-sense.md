@@ -21,10 +21,10 @@
 WELD_DRAIN ── Kelvin ── 对称输入分压 ── INA240A1 ──┬── ISENSE_AMP
 GND_PWR    ── Kelvin ── 对称输入分压 ── INA240A1 ──┘        │
                                                            ├── MCU PCB：ESP32 GPIO1 / ADC1_CH0
-                                                           └── 功率 PCB：OC_SENSE → 1/2 分压 → LM393DGKR +IN
+                                                           └── 功率 PCB：OC_SENSE → 1/2 分压 → LM393DGKR −IN
 
 功率 PCB 本地保护：
-OC_REF（3V3 经 1.00 kΩ / 523 Ω 分压）── LM393DGKR −IN
+OC_REF（3V3 经 1.00 kΩ / 523 Ω 分压）── LM393DGKR +IN
 LM393DGKR OC_GOOD（10 kΩ 上拉至 3V3）──┬── SN74LVC1G11DCKR ── DRIVER_EN_SAFE ── UCC27624 EN
                                          └── SN74LVC1G00DBVR ×2 SR latch ── OC_FAULT_MON ── MCU GPIO42 / MCPWM FAULT0
 
@@ -50,12 +50,24 @@ INA240、LM393DGKR、SN74LVC1G00DBVR ×2、SN74LVC1G11DCKR 和 UCC27624 属于�
                     │                                                         │
           ISENSE_AMP → 板对板 → MCU PCB GPIO1/ADC1_CH0            OC_SENSE（本地短线）
                                                                           ↓
-                                                         LM393DGKR comparator（仅 OC_SENSE 1/2 衰减，OC_REF 直入 −IN）
-                                                           +IN=OC_SENSE/2, −IN=OC_REF
-                                                                          │ OC_GOOD
+                                                         LM393DGKR comparator（仅 OC_SENSE 1/2 衰减，OC_REF 直入 +IN）
+                                                           +IN=OC_REF, −IN=OC_SENSE/2
+                                                                           │ OC_GOOD（10 kΩ 上拉）
                                                ┌──────────────────────────┴──────────────────┐
                                                ↓                                             ↓
                                   SN74LVC1G11DCKR permit                    SN74LVC1G00DBVR ×2 SR latch
+                                  ↑ DRIVER_EN_REQ（GPIO40）                                 │
+                                  ↑ OC_LATCH_OK ◄───────────────────────────────────────────┤
+                                               │                                             │
+                                  DRIVER_EN_SAFE → UCC27624 EN              OC_FAULT_MON → 板对板
+                                                                                           ↓
+                                                                              MCU PCB GPIO42/MCPWM FAULT0
+                                                                           │ OC_GOOD（10 kΩ 上拉）
+                                               ┌──────────────────────────┴──────────────────┐
+                                               ↓                                             ↓
+                                  SN74LVC1G11DCKR permit                    SN74LVC1G00DBVR ×2 SR latch
+                                  ↑ DRIVER_EN_REQ（GPIO40）                                 │
+                                  ↑ OC_LATCH_OK ◄───────────────────────────────────────────┤
                                                │                                             │
                                   DRIVER_EN_SAFE → UCC27624 EN              OC_FAULT_MON → 板对板
                                                                                            ↓
@@ -107,7 +119,7 @@ INA240A1 OUT ──┬── 100 Ω ──┬──► CH32 PA8 / ADC_IN7（ISEN
 
 | 名称 | 范围 | 连接 |
 | --- | --- | --- |
-| `AGND` | 功率板本地模拟参考；方案 B 经板对板延伸到 MCU 板 | 连接 RDN/RSN 分压下臂、INA240 `GND/REF1/REF2/NC`、`VS` 去耦回流、方案 B 的 LM393 分压下臂与去耦，以及方案 A/C 的 `ISENSE_AMP`/`ISENSE_CMP` 滤波电容 |
+| `AGND` | 功率板本地模拟参考；方案 B 经板对板延伸到 MCU 板 | 连接 RDN/RSN 分压下臂、INA240 `GND/REF1/REF2/NC`、`VS` 去耦回流、方案 B 的 LM393 分压下臂与去耦、触点检测分压器下臂和 `R_DRAIN_DET`，以及方案 A/C 的 `ISENSE_AMP`/`ISENSE_CMP` 滤波电容 |
 | `GND_KELVIN` | 功率板 Kelvin 源极回流 | 连接 Q1–Q4 的 Pin 2–3、栅极下拉和 18 V 稳压管回流 |
 | `GND_PWR` | 功率大电流回流 | 连接 PACK_N 与 Q1–Q4 功率源极 Pin 4–8 |
 
@@ -165,7 +177,7 @@ $I=\frac{V_{DS}}{R_{DS(on)}}$
 | 7 | REF1 | 接 `AGND` |
 | 8 | OUT | 接 `ISENSE_AMP`，同时在功率板上分叉到 `OC_SENSE`（方案 B）或 `ISENSE_CMP`（方案 A/C） |
 
-`REF1` 和 `REF2` 都接地，输出为单向、地参考信号。`AGND` 不是临时网络，而是功率板本地的模拟参考网：它连接 `RDN/RSN` 分压下臂、INA240 的 `GND`、`REF1`、`REF2`、`NC`、`VS` 去耦回流，以及方案 B 的 LM393 分压下臂和去耦。它必须在 `GND_STAR`（功率源极 Kelvin 与 `GND_PWR` 的单点汇接处，见 [gate-drive.md](gate-drive.md) §4）单点汇入功率地，不能在 MCU 板或板对板连接器上另接地；方案 B 另经板对板连接器把 `AGND` 延伸到 MCU 板作为 ADC 模拟参考地，方案 A/C 不需要跨板。`VS` 去耦和 INA240 的 GND 都必须回到这个参考点。
+`REF1` 和 `REF2` 都接地，输出为单向、地参考信号。`AGND` 不是临时网络，而是功率板本地的模拟参考网：它连接 `RDN/RSN` 分压下臂、INA240 的 `GND`、`REF1`、`REF2`、`NC`、`VS` 去耦回流、方案 B 的 LM393 分压下臂和去耦，以及触点检测分压器下臂和 `R_DRAIN_DET`。它必须在 `GND_STAR`（功率源极 Kelvin 与 `GND_PWR` 的单点汇接处，见 [gate-drive.md](gate-drive.md) §4）单点汇入功率地，不能在 MCU 板或板对板连接器上另接地；方案 B 另经板对板连接器把 `AGND` 延伸到 MCU 板作为 ADC 模拟参考地，方案 A/C 不需要跨板。`VS` 去耦和 INA240 的 GND 都必须回到这个参考点。
 
 注意：`INA240A1` 的 D（SOIC-8）封装引脚排列与 PW（TSSOP-8）不同；如果 PCB 使用 SOIC-8，必须按数据手册重新映射，不能沿用本表。
 
@@ -184,7 +196,7 @@ MOSFET source Kelvin ── RSP 1.00 kΩ ──┬── INA240 IN−
                                        │
 AGND ─────────────────────────────────┘
 
-INA240 OUT ──┬── OC_SENSE → 1/2 分压 → LM393DGKR +IN（功率板本地）
+INA240 OUT ──┬── OC_SENSE → 1/2 分压 → LM393DGKR −IN（功率板本地）
              └── ISENSE_AMP → 板对板 → ESP32 GPIO1/ADC1_CH0
 ```
 

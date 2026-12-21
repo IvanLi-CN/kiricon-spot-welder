@@ -89,7 +89,7 @@ WELD_DRAIN Kelvin ── RDP 1.00 kΩ ──┬── INA240 IN+
                                     └── RDN 1.00 kΩ ── AGND
 MOSFET source Kelvin ── RSP 1.00 kΩ ──┬── INA240 IN−
                                        └── RSN 1.00 kΩ ── AGND
-INA240 OUT ── OC_SENSE → 1/2 分压 → LM393DGKR +IN（功率 PCB 本地）；同一节点另出 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0
+INA240 OUT ── OC_SENSE → 1/2 分压 → LM393DGKR −IN（功率 PCB 本地）；同一节点另出 `ISENSE_AMP` 到 ESP32 GPIO1/ADC1_CH0
 ```
 
 其中 `x` 取 1–4。Q1–Q4 均为 [HYG006N04LS1TA](../selection/mosfet.md)，每只的 Pin 1 是栅极，Pin 2–3 只承担 Kelvin 栅极回流，Pin 4–8 是大电流源极，Tab 是漏极；不能把 Pin 2–3 与 Pin 4–8 的走线在器件外任意合并。四只 MOSFET 的漏极 Tab 必须全部接 `WELD_DRAIN`，四只功率源极 Pin 4–8 必须全部接 `GND_PWR`。

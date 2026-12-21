@@ -16,8 +16,8 @@ WELD_DRAIN / GND_PWR Kelvin
         │                                      │
         │                                 1/2 衰减
         │                                      ▼
-        │                              LM393DGKR +IN
-3V3 ── 1.00 kΩ / 523 Ω ──→ OC_REF ──→ LM393DGKR −IN
+        │                              LM393DGKR −IN
+3V3 ── 1.00 kΩ / 523 Ω ──→ OC_REF ──→ LM393DGKR +IN
                                                 │
                                              OC_GOOD（10 kΩ 上拉至 3V3）
                                          ┌──────┴──────┐
@@ -38,18 +38,18 @@ GPIO41 FAULT_CLEAR_N ──→ UOC2B latch reset
 OC_LATCH_OK ──→ GPIO42 / MCPWM FAULT0
 ```
 
-`OC_SENSE` 经 1/2 衰减后进入 `LM393DGKR` 的 `+IN`，因为该比较器在 3.3 V 供电时输入共模上限约为 1.8 V，而 INA240 在 2000–2500 A 窗口输出约 2.25–2.81 V。`OC_REF` 是 `3V3` 经 `1.00 kΩ / 523 Ω` 1% 分压得到的比较器阈值，直接进入 `−IN`，不是另一个需要再次衰减的信号；3.3 V 标称下约为 1.133 V，对应约 2015 A。
+`OC_SENSE` 经 1/2 衰减后进入 `LM393DGKR` 的 `−IN`，因为该比较器在 3.3 V 供电时输入共模上限约为 1.8 V，而 INA240 在 2000–2500 A 窗口输出约 2.25–2.81 V。`OC_REF` 是 `3V3` 经 `1.00 kΩ / 523 Ω` 1% 分压得到的比较器阈值，直接进入 `+IN`，不是另一个需要再次衰减的信号；3.3 V 标称下约为 1.133 V，对应约 2015 A。
 
 `OC_GOOD` 是 `LM393DGKR` 的开路集电极输出，必须经 10 kΩ 上拉到 `3V3`，否则无法给出高电平。`LM393DGKR` 的 GND、VS 去耦回流、`R_SENSE_BOT`、`R_REF_BOT` 和 `C_REF` 全部接 `AGND`；`UOC2A/UOC2B` 与 `UOC3` 由 `3V3` 供电，GND 接功率板地（`GND_PWR`）并就近放 100 nF 去耦。
 
-正常时比较器 `+IN < −IN`（衰减后），`OC_GOOD=1`；过流时 `OC_GOOD=0`，UOC3 立即撤销 `DRIVER_EN_SAFE`，UOC2A/UOC2B 同时锁存故障。
+LM393 在 `+IN > −IN` 时输出高阻（经 10 kΩ 上拉为高），在 `+IN < −IN` 时输出拉低。正常时比较器 `+IN > −IN`（衰减后），`OC_GOOD=1`；过流时 `−IN > +IN`，`OC_GOOD=0`，UOC3 立即撤销 `DRIVER_EN_SAFE`，UOC2A/UOC2B 同时锁存故障。
 
 ### 2.1 OC_SENSE 的 1/2 衰减
 
 “1/2 衰减”是 `OC_SENSE` 上两个 `10.0 kΩ 1%` 电阻构成的等值分压器，不是放大器增益，也不是软件系数：
 
 ```text
-OC_SENSE ── R_SENSE_TOP 10.0 kΩ 1% ──┬── LM393DGKR +IN
+OC_SENSE ── R_SENSE_TOP 10.0 kΩ 1% ──┬── LM393DGKR −IN
                                      └── R_SENSE_BOT 10.0 kΩ 1% ── AGND
 ```
 
@@ -57,7 +57,7 @@ OC_SENSE ── R_SENSE_TOP 10.0 kΩ 1% ──┬── LM393DGKR +IN
 
 $$V_{CMP}=V_{IN}\cdot\frac{R_{BOT}}{R_{TOP}+R_{BOT}}=V_{IN}\cdot\frac{10.0\text{ k}\Omega}{10.0\text{ k}\Omega+10.0\text{ k}\Omega}=\frac{V_{IN}}{2}$$
 
-- `OC_SENSE` 为 2.25–2.81 V 时，`LM393 +IN` 为 1.125–1.405 V；
+- `OC_SENSE` 为 2.25–2.81 V 时，`LM393 −IN` 为 1.125–1.405 V；
 - 在 2.81 V 输入下，分压器电流约 $2.81\text{ V}/20.0\text{ k}\Omega=140.5\ \mu\text{A}$；
 - 两个电阻必须使用同批次、同阻值的 1% 电阻，或匹配电阻网络；分压比误差、源阻抗 5 kΩ 与 LM393 输入偏置电流的合成影响在首板校准确认。
 
@@ -66,14 +66,14 @@ $$V_{CMP}=V_{IN}\cdot\frac{R_{BOT}}{R_{TOP}+R_{BOT}}=V_{IN}\cdot\frac{10.0\text{
 `OC_REF` 由控制轨 `3V3` 直接分压，不依赖未定义的“外部参考”：
 
 ```text
-3V3 ── R_REF_TOP 1.00 kΩ 1% ──┬── OC_REF ──→ LM393DGKR −IN
+3V3 ── R_REF_TOP 1.00 kΩ 1% ──┬── OC_REF ──→ LM393DGKR +IN
                                └── R_REF_BOT 523 Ω 1% ── AGND
                                └── C_REF 100 nF ── AGND
 ```
 
 $$V_{OC\_REF}=3.3\text{ V}\cdot\frac{523\ \Omega}{1.00\text{ k}\Omega+523\ \Omega}=1.133\text{ V}$$
 
-该节点直接接 `LM393 −IN`，不再经过第二级 1/2 衰减。`INA240A1` 增益为 20 V/V，输入分压为 1/2，因此 `OC_SENSE` 相对电流为 $20\times0.1125\text{ m}\Omega/2=1.125\text{ mV/A}$；再经 §2.1 的 1/2 衰减后，比较器 `+IN` 相对电流为 **0.5625 mV/A**。因此 `OC_REF` 的 1.133 V 对应约 2015 A。
+该节点直接接 `LM393 +IN`，不再经过第二级 1/2 衰减。`INA240A1` 增益为 20 V/V，输入分压为 1/2，因此 `OC_SENSE` 相对电流为 $20\times0.1125\text{ m}\Omega/2=1.125\text{ mV/A}$；再经 §2.1 的 1/2 衰减后，比较器 `−IN` 相对电流为 **0.5625 mV/A**。因此 `OC_REF` 的 1.133 V 对应约 2015 A。
 
 `OC_REF` 的精度由 `3V3` 和两个 1% 电阻决定，不是精密基准；首板必须实测实际 `3V3`、阈值和动作电流。若后续要求阈值独立于 `3V3`，再增加外部基准，不能把当前分压网络宣称为精密参考。
 
@@ -96,7 +96,9 @@ OC_LATCH_OK = FAULT_Q_N = NOT(FAULT_Q)
 | 清除：`FAULT_CLEAR_N=0` 且 `OC_GOOD=1` | 0 | 1 | 恢复允许请求控制 |
 | 过流持续时清除 | 1 | 0 | 仍然关闭 |
 
-清除条件要求 `WELD_PWM_A`、`WELD_PWM_B` 和 `DRIVER_EN_REQ` 均为低，并先确认 `ISENSE_AMP` 电流已回零、`OC_FAULT_MON` 已释放后再发 `FAULT_CLEAR_N` 低脉冲。ESP32 不能直接读取 `OC_GOOD`；若电流未回零（过流仍存在），交叉 NAND 会在清除脉冲期间拉高 `FAULT_Q_N`，使 `OC_FAULT_MON` 出现瞬态误释放而过流并未解除。脉冲后由 GPIO42 确认锁存已释放；若仍为低，不得重试或继续焊接。
+表中 `OC_LATCH_OK` 为清除脉冲结束后的稳态；若 `OC_GOOD=0` 时发清除脉冲，脉冲期间 `FAULT_Q_N` 会瞬态为 1，脉冲结束后回到 0。
+
+清除条件要求 `WELD_PWM_A`、`WELD_PWM_B` 和 `DRIVER_EN_REQ` 均为低，并先确认 `ISENSE_AMP` 电流已回零后再发 `FAULT_CLEAR_N` 低脉冲。ESP32 不能直接读取 `OC_GOOD`；若电流未回零（过流仍存在），交叉 NAND 会在清除脉冲期间拉高 `FAULT_Q_N`，使 `OC_FAULT_MON` 出现瞬态误释放而过流并未解除。脉冲后由 GPIO42 确认锁存已释放；若仍为低，不得重试或继续焊接。
 
 ## 4. 许可逻辑
 
