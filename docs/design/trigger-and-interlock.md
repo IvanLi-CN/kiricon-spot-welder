@@ -127,7 +127,7 @@ WELD_DRAIN ──┬── R_DRAIN_DET 100 kΩ ── AGND
                           └── CH32_CONTACT_SENSE → CH32 PA7/ADC_IN2
 ```
 
-两方案都使用同一个功能的下拉电阻，统一命名为 `R_DRAIN_DET`；它是漏极先行下拉支路，分压器是独立支路，两支路在 `WELD_DRAIN` 节点并联，不能把 100 kΩ 当作分压下臂。分压输出按方案区分网络：方案 B 为 `ESP32_CONTACT_SENSE`，方案 A/C 为 `CH32_CONTACT_SENSE`；共用功率板时只装配对应方案的分压支路，另一支路 DNI，不得把两路分压器并联到同一节点。
+两方案都使用同一个功能的下拉电阻，统一命名为 `R_DRAIN_DET`；它是漏极先行下拉支路，分压器是独立支路，两支路在 `WELD_DRAIN` 节点并联，不能把 `R_DRAIN_DET` 的 100 kΩ 当作分压下臂；方案 B 分压下臂本身也是 100 kΩ，二者是不同元件。分压输出按方案区分网络：方案 B 为 `ESP32_CONTACT_SENSE`，方案 A/C 为 `CH32_CONTACT_SENSE`；共用功率板时只装配对应方案的分压支路，另一支路 DNI，不得把两路分压器并联到同一节点。
 
 | 项 | 值 | 依据 |
 | --- | --- | --- |
@@ -261,7 +261,7 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | --- | --- | --- | --- | --- |
 | 单体过压 | 单体 >3.05 V | 停充 | BW6103 → 报警转换 → 74LVC08APW → CE/EN | **硬件** |
 | 总压过低 | <2.5 V（VSYSMIN） | 禁焊 | 方案 B：GPIO2/ADC1 慢速检测；方案 A/C：BQ25792 VBAT | 固件联锁；低于 2.5 V 禁焊（自放电降至此同样生效），实际阈值还需 ≥2.7 V（TPS61089 输入下限） |
-| 过流 | `HALL_OC > OC_REF`（约 2075 A） | 直接撤销 driver permit | 用户交互板 LM393DGKR → SN74LVC1G11DCKR → `DRIVER_EN_SAFE` → 功率板 UCC27624 EN | **硬件** |
+| 过流 | `HALL_OC > OC_REF`（标称约 2105 A，trim 后按实测） | 直接撤销 driver permit | 用户交互板 LM393DGKR → SN74LVC1G11DCKR → `DRIVER_EN_SAFE` → 功率板 UCC27624 EN | **硬件** |
 | 过流锁存 | comparator 触发 | 保持 driver 关闭 | 用户交互板 SN74LVC1G00DBVR ×2；GPIO42/MCPWM FAULT0 | **硬件** |
 | 过温 | >80 ℃ | 禁焊 | NTC：方案 B GPIO6/ADC1_CH5；方案 A/C CH32 PA14/ADC_IN9 | 固件 |
 | 充电故障 | BQ25792/PD fault | 禁焊 + 停充 | I²C、`CHARGE_REQ` 撤销（B GPIO14；A/C PA13）、硬件许可 | 混合 |

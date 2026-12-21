@@ -6,17 +6,29 @@
 
 方案 B 的过流保护位于用户交互板：`DRV5055A4` 霍尔夹具输入、`HALL_ISENSE` 平均/分压、`LM393DGKR`、`UMW SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`。`DRIVER_EN_SAFE` 由用户交互板跨板送到功率板 `UCC27624` 的 `ENA/ENB`；功率板不再放置 `LM393DGKR`、锁存器或 permit 与门。主关断链路不经过 ESP32-S3 ADC、I²C 或 RTOS；ESP32-S3 只发出 `DRIVER_EN_REQ`、`FAULT_CLEAR_N`、两路 PWM，并读取 `OC_FAULT_MON`。`INA240A1` 保留在功率板作为主电流测量，不参与本保护比较器。
 
+保护链的模拟参考和本地逻辑参考统一为用户交互板 `AGND`：`LM393DGKR`、Hall 分压/平均网络、`OC_REF`、`HALL_LOW_REF`、`UOC2A/UOC2B` 和 `UOC3` 的 GND 都接 `AGND`。ESP32 的数字地是 `GND`；两者在功率板 `GND_STAR` 单点汇接，用户交互板不再次相连。ESP32 与保护链之间的 `DRIVER_EN_REQ`、`FAULT_CLEAR_N`、`OC_FAULT_MON` 按 3.3 V 单端逻辑处理，入口各串 100 Ω，布局上远离 Hall 模拟输入。
+
 ## 2. 拓扑
 
 ```text
 焊笔线（25 mm² 铜编织线，夹具 PCB 顶面间距 18.0 mm）
-  H1/H2: DRV5055A4 ×2（SOT-23，敏感区距 PCB 顶面 0.65 mm）
+  H1/H2: DRV5055A4 ×2（SOT-23，立装/侧装，敏感轴沿导线磁场切向）
         │
-        └─ 1.00 kΩ/1.00 kΩ 平均网络 → HALL_ISENSE（0 A ≈ 1.65 V，2000 A ≈ 2.01 V）
-                 ├── 可选 0 Ω/DNI → ESP32 GPIO1/ADC1_CH0（备选测量；默认 INA240）
-                 └── 10.0 kΩ/10.0 kΩ 1/2 衰减 → HALL_OC → LM393DGKR −IN
-3V3 ── 1.00 kΩ/442 Ω 1% → OC_REF ≈ 1.0115 V（C_REF 100 nF 到 AGND）→ LM393DGKR +IN
-LM393DGKR OC_GOOD（10 kΩ 上拉至 3V3）──┬── SN74LVC1G11DCKR
+        │ 夹具线束：3V3、AGND、H1_OUT、H2_OUT（每颗传感器本地 100 nF）
+        ▼
+用户交互板：
+H1_OUT ── 1.00 kΩ 1% ──┐
+                        ├── HALL_ISENSE（0 A ≈ 1.646 V，2000 A ≈ 2.004 V）
+H2_OUT ── 1.00 kΩ 1% ──┘
+        ├── 可选 0 Ω/DNI → ESP32 GPIO1/ADC1_CH0（备选测量；默认 INA240）
+        └── 100 kΩ 1% / 100 kΩ 1% → HALL_OC → LM393DGKR A −IN
+3V3 ── 1.00 kΩ 1% / (392 Ω 1% + RV_OC 100 Ω trim，标称 442 Ω) → OC_REF ≈ 1.0115 V
+        （C_REF 100 nF 到 AGND）→ LM393DGKR A +IN
+3V3 ── 10.0 kΩ 1% / 1.37 kΩ 1% → HALL_LOW_REF ≈ 0.398 V
+        （C_LOW 100 nF 到 AGND）→ LM393DGKR B −IN
+HALL_OC ──────────────────────────────────────────────→ LM393DGKR B +IN
+LM393DGKR A/B 输出并接 + 10 kΩ 上拉到 3V3 → OC_GOOD
+LM393DGKR OC_GOOD ─────────────────────┬── SN74LVC1G11DCKR
                                          └── SN74LVC1G00DBVR ×2 SR latch
 ESP32 GPIO40 DRIVER_EN_REQ ─────────────→ SN74LVC1G11DCKR
 OC_LATCH_OK ────────────────────────────→ SN74LVC1G11DCKR
@@ -25,42 +37,68 @@ GPIO41 FAULT_CLEAR_N ───────────────────�
 OC_FAULT_MON（= OC_LATCH_OK）───────────→ GPIO42 / MCPWM FAULT0
 ```
 
-`HALL_ISENSE` 由两颗 `DRV5055A4` 的输出经等值电阻平均得到。两颗传感器分别位于焊笔线相对两侧，装配朝向必须使母线电流产生的信号在平均节点相加、外部均匀磁场相消；具体朝向以夹具装配定义，首板必须实测极性和共模抑制。若夹具无法实现反向装配，应改用差分放大，不得直接把两颗同向输出平均。
+`HALL_ISENSE` 由两颗 `DRV5055A4` 的输出经等值电阻平均得到。两颗传感器分别位于焊笔线相对两侧，空间敏感轴方向必须相反，使母线电流产生的信号在平均节点相加、外部均匀磁场相消。具体朝向以夹具装配定义，首板必须实测极性和共模抑制。若夹具无法实现反向装配，应改用差分放大，不得直接把两颗同向输出平均。
 
 ## 2.1 HALL_ISENSE 与阈值
 
-两颗 DRV5055A4 的输出经等值电阻平均：
+两颗 DRV5055A4 的输出在用户交互板平均：
 
 ```text
-H1 OUT ── 1.00 kΩ 1% ──┐
+H1_OUT ── 1.00 kΩ 1% ──┐
                         ├── HALL_ISENSE
-H2 OUT ── 1.00 kΩ 1% ──┘
+H2_OUT ── 1.00 kΩ 1% ──┘
 ```
 
-夹具 PCB 顶面间距为 `18.0 mm`，`DRV5055A4` 敏感区距 PCB 顶面 `0.65 mm`，线居中时传感器到线中心距离约 `8.35 mm`。2000 A 时：
+### 2.1.1 夹具几何与敏感轴
+
+夹具 PCB 顶面间距为 `18.0 mm`。`DRV5055A4` 的敏感轴**垂直于封装顶面**；若 SOT-23 平贴顶面且导线居中，导线磁场在传感器处与封装顶面平行，敏感轴上的法向分量近似为零，不能产生有效信号。因此正式夹具必须把两颗 SOT-23 **立装或侧装**，使封装顶面法线沿导线磁场切向；H1 与 H2 的空间敏感轴方向相反。敏感区到线中心的设计距离为 `8.35 mm`，由夹具定位保证；首板必须实测极性和共模抑制。
+
+若坚持 SOT-23 平贴顶面，只能把传感器相对导线横向错开；此时敏感轴只取磁场的法向分量，最大只有全场的约 1/2（在 18.0 mm 顶面间距下约 23.95 mT @ 2000 A），2000 A 与 2210 A 的差分不足以在 LM393 公差内设定可靠阈值。因此平贴顶面方案不采用。
+
+### 2.1.2 磁场与输出
+
+按敏感区到线中心 `8.35 mm` 计算，2000 A 时：
 
 $$B=\frac{\mu_0 I}{2\pi r}=2\times10^{-7}\frac{2000}{0.00835}\approx47.9\ \text{mT}$$
 
-`DRV5055A4` 在 3.3 V 下灵敏度约 `7.5 mV/mT`，因此 2000 A 时输出变化约 `0.359 V`：
+`DRV5055A4` 在 3.3 V 下灵敏度典型 `7.5 mV/mT`（最小 7.1、最大 7.9），2000 A 时单颗输出变化约 `0.359 V`。计入 `1.00 kΩ/1.00 kΩ` 平均网络的 500 Ω 源阻抗和 `100 kΩ/100 kΩ` 分压负载后：
 
-- `HALL_ISENSE`：0 A 约 `1.65 V`，2000 A 约 `2.009 V`，2210 A 约 `2.047 V`；
-- 经 `10.0 kΩ/10.0 kΩ` 1/2 衰减后的 `HALL_OC`：0 A 约 `0.825 V`，2000 A 约 `1.005 V`，2210 A 约 `1.023 V`。
+- `HALL_ISENSE`：0 A 约 `1.646 V`，2000 A 约 `2.004 V`，2210 A 约 `2.042 V`；
+- `HALL_OC`（100 kΩ/100 kΩ 分压）：0 A 约 `0.823 V`，2000 A 约 `1.002 V`，2210 A 约 `1.021 V`。
 
-`OC_REF` 由 `3V3` 经 `1.00 kΩ/442 Ω` 1% 分压产生：
+`OC_REF` 由 `3V3` 经 `1.00 kΩ` 上臂和 `392 Ω 1% + RV_OC 100 Ω` 下臂产生；`RV_OC` 标称调到约 50 Ω，使下臂总阻值为 442 Ω：
 
 $$V_{OC\_REF}=3.3\text{ V}\cdot\frac{442\ \Omega}{1.00\text{ k}\Omega+442\ \Omega}\approx1.0115\text{ V}$$
 
-该阈值对应约 `2075 A`，位于 2000 A 工作上限与约 2210 A 短接电流之间。`LM393DGKR` 的输入共模电压为 `0.825–1.024 V`，低于 3.3 V 供电时约 1.8 V 的共模上限。
+该标称阈值对应约 `2105 A`，位于 2000 A 工作上限与约 2210 A 短接电流之间。`RV_OC` 的 392–492 Ω 范围对应约 `0.929–1.088 V`，用于生产校准。
 
-`HALL_ISENSE` 同时是备选电流测量信号：`0 A ≈ 1.65 V`、`900 A ≈ 1.812 V`、`1400 A ≈ 1.901 V`、`2000 A ≈ 2.009 V`，落在 ESP32-S3 `ATTEN3` 的 0–2.9 V 校准范围内。当前默认 `ISENSE_AMP`（INA240）接 GPIO1/ADC1_CH0；`HALL_ISENSE` 经 `0 Ω/DNI` 作为备选支路，不得与 `ISENSE_AMP` 同时装配到同一 ADC 引脚。若后续 MCU-B 需要把霍尔作为主采样，切换该 0 Ω 选择并按霍尔链路重新标定。
+`LM393DGKR` 的输入共模电压为 `0.823–1.021 V`。数据手册全温度范围保证的共模上限是 `VCC − 2 V`；3.3 V 供电时约 `1.3 V`，当前有约 0.28 V 余量，但必须按 3V3 最低电压复核：若 3V3 最低值低于约 `3.03 V`，`VCC − 2 V` 会低于 1.03 V，必须降低 `HALL_OC` 或改用满足该共模范围的比较器。
 
-`OC_REF` 的精度由 `3V3`、两颗 1% 电阻和霍尔灵敏度/零点共同决定，不是精密基准；首板必须实测 `HALL_ISENSE`、`OC_REF` 和实际动作电流。若夹具极性使 `HALL_ISENSE` 随正向焊接电流下降，必须交换 `LM393DGKR` 的两个输入或调整夹具朝向，不能沿用本节的极性假设。
+`HALL_LOW_REF` 由 `3V3` 经 `10.0 kΩ/1.37 kΩ` 分压产生：
+
+$$V_{HALL\_LOW\_REF}=3.3\text{ V}\cdot\frac{1.37\text{ k}\Omega}{10.0\text{ k}\Omega+1.37\text{ k}\Omega}\approx0.398\text{ V}$$
+
+正常 `HALL_OC` 最低约 0.823 V，高于该阈值；夹具未连接、传感器输出低电平失效或 `HALL_OC` 被拉到 0.398 V 以下时，B 通道输出拉低，强制 `OC_GOOD=0`。
+
+### 2.1.3 公差、校准与最坏情况
+
+`OC_REF` 与 `HALL_ISENSE` 都由 `3V3` 比例供电，3V3 的静态变化在比较器两端按比例抵消。剩余误差来自 `DRV5055A4` 的 `VQ`（1.59–1.71 V）、灵敏度（7.1–7.9 mV/mT）、`LM393DGKR` 输入失调（±5 mV）和温度漂移。生产校准步骤：
+
+1. 0 A、夹具固定时测 `HALL_OC`，调整 `RV_OC` 使 `OC_REF` 对应目标动作点；
+2. 如具备已知电流源或可用 INA240 作参考，再在第二个电流点校准灵敏度；
+3. 校准后锁定 `RV_OC` 并记录实测动作点。
+
+仅做零点/阈值 trim 时，残余最坏情况约：灵敏度 ±5%（约 ±105 A）、LM393 失调 ±5 mV（约 ±56 A）、温度漂移按 ±5% 估计（约 ±105 A），RSS 约 ±160 A，未计机械位置误差。该窗口会覆盖 2000–2210 A 的部分区间；若系统要求在该区间内可靠区分，必须在首板用已知电流源校准灵敏度，或改用更低失调比较器/更高精度传感，不能只依赖 `RV_OC`。
+
+`HALL_ISENSE` 同时是备选电流测量信号：带 100 kΩ/100 kΩ 分压负载时，0 A 约 `1.646 V`、900 A 约 `1.807 V`、1400 A 约 `1.897 V`、2000 A 约 `2.004 V`，落在 ESP32-S3 `ATTEN3` 的 0–2.9 V 校准范围内。当前默认 `ISENSE_AMP`（INA240）接 GPIO1/ADC1_CH0；`HALL_ISENSE` 经 `0 Ω/DNI` 作为备选支路，不得与 `ISENSE_AMP` 同时装配到同一 ADC 引脚。若后续 MCU-B 需要把霍尔作为主采样，切换该 0 Ω 选择并按霍尔链路重新标定。
+
+若夹具极性使 `HALL_ISENSE` 随正向焊接电流下降，必须翻转夹具/传感器朝向或交换传感器接线，使 `HALL_ISENSE` 随正向电流上升；不能仅交换 `LM393DGKR` 两个输入，否则 0 A 时 `+IN < −IN`，`OC_GOOD` 常态为 0。
 
 ## 2.2 比较器与锁存
 
-`LM393DGKR` 的 A 通道用于过流比较：`+IN = OC_REF`，`−IN = HALL_OC`。正常时 `+IN > −IN`，开路集电极输出高阻，经 `10 kΩ` 上拉到 `3V3` 得到 `OC_GOOD=1`；过流时 `−IN > +IN`，输出拉低，`OC_GOOD=0`。`LM393DGKR` 的 GND、VS 去耦回流、分压下臂和 `C_REF` 全部接用户交互板的 `AGND`；`UOC2A/UOC2B` 与 `UOC3` 由 `3V3` 供电，GND 接 `AGND` 并就近放 100 nF 去耦。
+`LM393DGKR` 的 A 通道用于过流比较：`+IN = OC_REF`，`−IN = HALL_OC`。正常时 `+IN > −IN`，开路集电极输出高阻，经 `10 kΩ` 上拉到 `3V3` 得到高电平；过流时 `−IN > +IN`，输出拉低。B 通道用于低电平/夹具失效检测：`+IN = HALL_OC`，`−IN = HALL_LOW_REF`；正常时 `HALL_OC > HALL_LOW_REF`，输出高阻；夹具未连接、传感器输出低电平或 `HALL_OC < 0.398 V` 时，B 输出拉低。A、B 两个开路集电极输出并接后共用一只 `10 kΩ` 上拉到 `3V3`，只有两者都释放时才得到 `OC_GOOD=1`，任一拉低即 `OC_GOOD=0`。
 
-`LM393DGKR` 的 B 通道不使用：`2IN+`、`2IN−` 均接 `AGND`，`2OUT` 悬空且不加上拉。
+`LM393DGKR` 的 GND、VS 去耦回流、分压下臂和 `C_REF`、`C_LOW` 全部接用户交互板的 `AGND`；`UOC2A/UOC2B` 与 `UOC3` 由 `3V3` 供电，GND 接 `AGND` 并就近放 100 nF 去耦。`OC_GOOD`、`DRIVER_EN_REQ`、`FAULT_CLEAR_N`、`OC_FAULT_MON` 与 ESP32 `GND` 域之间通过 100 Ω 串联，前提是 `AGND` 与 `GND` 只在功率板 `GND_STAR` 单点汇接。
 
 ```text
 UOC2A: FAULT_Q   = NAND(OC_GOOD, FAULT_Q_N)
@@ -77,7 +115,7 @@ OC_LATCH_OK = FAULT_Q_N = NOT(FAULT_Q)
 
 表中 `OC_LATCH_OK` 为清除脉冲结束后的稳态；若 `OC_GOOD=0` 时发清除脉冲，脉冲期间 `FAULT_Q_N` 会瞬态为 1，脉冲结束后回到 0。
 
-清除条件要求 `WELD_PWM_A`、`WELD_PWM_B` 和 `DRIVER_EN_REQ` 均为低，并先确认当前选用的电流测量通道已回零后再发 `FAULT_CLEAR_N` 低脉冲。ESP32 不能直接读取 `OC_GOOD`；若电流未回零（过流仍存在），交叉 NAND 会在清除脉冲期间拉高 `FAULT_Q_N`，使 `OC_FAULT_MON` 出现瞬态误释放而过流并未解除。脉冲后由 GPIO42 确认锁存已释放；若仍为低，不得重试或继续焊接。
+清除条件要求 `WELD_PWM_A`、`WELD_PWM_B` 和 `DRIVER_EN_REQ` 均为低，并等待波形结束和 comparator/latch 稳定后再发 `FAULT_CLEAR_N` 低脉冲。ESP32 不能直接读取 `OC_GOOD` 或 `HALL_OC`；默认 INA240 通道回零不能证明 Hall 保护通道已回零。因此清除脉冲后必须以 GPIO42 的 `OC_FAULT_MON` 是否释放为唯一判据：若仍为低，说明 Hall 通道仍过流或夹具失效，不得重试或继续焊接。若电流仍超过阈值，交叉 NAND 会在清除脉冲期间拉高 `FAULT_Q_N`，造成 `OC_FAULT_MON` 瞬态误释放，脉冲结束后重新锁存。
 
 ## 3. 许可逻辑
 
@@ -85,9 +123,9 @@ OC_LATCH_OK = FAULT_Q_N = NOT(FAULT_Q)
 DRIVER_EN_SAFE = DRIVER_EN_REQ AND OC_GOOD AND OC_LATCH_OK
 ```
 
-`OC_GOOD` 只表示当前瞬时没有过流，`OC_LATCH_OK` 只表示历史上没有未清除的过流故障；两者都不表示固件当前请求焊接。不能把 `OC_LATCH_OK` 单独接到 `ENA/ENB`：上电时交叉 NAND 可能停在任一稳定态；清除脉冲会自动恢复驱动许可；固件未初始化、处于 SAFE 或 PWM 尚未配置时，锁存器仍可能输出高电平。`DRIVER_EN_REQ` 因此必须是独立的、默认低的显式请求。
+`OC_GOOD` 只表示当前瞬时没有过流且 Hall 通道有效，`OC_LATCH_OK` 只表示历史上没有未清除的过流故障；两者都不表示固件当前请求焊接。不能把 `OC_LATCH_OK` 单独接到 `ENA/ENB`：上电时交叉 NAND 可能停在任一稳定态；清除脉冲会自动恢复驱动许可；固件未初始化、处于 SAFE 或 PWM 尚未配置时，锁存器仍可能输出高电平。`DRIVER_EN_REQ` 因此必须是独立的、默认低的显式请求。
 
-`DRIVER_EN_SAFE` 在用户交互板生成后，经板对板连接器送到功率板，同时连接 `UCC27624` U1/U2 的 `ENA/ENB`；四个 EN 引脚各放置 `10 kΩ` 外部下拉到 UCC27624 的本地地 `GND_KELVIN`，保证用户交互板无电、未连接或高阻时关闭。GPIO40 只是本地请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、状态机确认安全且当前电流测量通道已回零后，才输出低脉冲清除锁存；GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
+`DRIVER_EN_SAFE` 在用户交互板生成后，经板对板连接器送到功率板，同时连接 `UCC27624` U1/U2 的 `ENA/ENB`；四个 EN 引脚各放置 `10 kΩ` 外部下拉到 UCC27624 的本地地 `GND_KELVIN`，保证用户交互板无电、未连接或高阻时关闭。GPIO40 只是本地请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、状态机确认安全后才输出低脉冲清除锁存；清除后读取 GPIO42，若仍为低不得重试。GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
 
 板对板连接器只保留 `DRIVER_EN_SAFE` 这一条保护许可跨板；`DRIVER_EN_REQ`、`FAULT_CLEAR_N`、`OC_FAULT_MON`、`OC_GOOD`、`OC_LATCH_OK` 均在用户交互板本地。功率板不再放置 `LM393DGKR`、`SN74LVC1G00DBVR`、`SN74LVC1G11DCKR` 或 `OC_REF`。
 
@@ -96,15 +134,18 @@ DRIVER_EN_SAFE = DRIVER_EN_REQ AND OC_GOOD AND OC_LATCH_OK
 首板必须实测完整路径：
 
 ```text
-HALL_ISENSE → 1/2 衰减 → LM393DGKR → OC_GOOD → latch/permit → DRIVER_EN_SAFE
+H1_OUT/H2_OUT → 1.00 kΩ/1.00 kΩ 平均 → HALL_ISENSE → 100 kΩ/100 kΩ → HALL_OC
+→ LM393DGKR A（B 通道低电平检测）→ OC_GOOD → latch/permit → DRIVER_EN_SAFE
 → 板对板连接器 → UCC27624 EN → gate → VDS
 ```
 
 同时验证：
 
 - 用户交互板未上电、未连接或复位时，功率板 `UCC27624` 四路 EN 由 10 kΩ 下拉保持关闭；
-- `HALL_ISENSE` 在 0 A、900 A、1400 A、2000 A、2210 A 下的输出和 `OC_REF` 动作点；
-- 夹具极性与外部杂散磁场共模抑制，确认平均网络没有把外部磁场叠加进保护阈值；
+- 夹具未连接、HALL 线束开路、单颗传感器输出低电平、`HALL_OC < HALL_LOW_REF` 时，`OC_GOOD=0` 且 `DRIVER_EN_SAFE=0`；单颗传感器开路若不能拉低 `HALL_OC`，需专项评估并决定是否增加每颗输出监测；
+- `HALL_ISENSE` 在 0 A、900 A、1400 A、2000 A、2210 A 下的输出、`HALL_OC`、`HALL_LOW_REF` 和 `OC_REF` 动作点；
+- `RV_OC` 校准后的最坏情况动作窗口，以及 `DRV5055A4` 传播延迟（典型 10 µs、带宽 20 kHz）和 `LM393DGKR`（约 1.3 µs）叠加后的总关断时间；
+- 夹具立装/侧装后的敏感轴方向、极性与外部杂散磁场共模抑制，确认平均网络没有把外部磁场叠加进保护阈值；
 - 板对板连接器引入的延迟和噪声不破坏 UCC27624 的过流关断时序。
 
 ## 5. 依据

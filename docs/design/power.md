@@ -104,7 +104,7 @@ BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给 TP
 
 ### 4.3 控制地与模拟地
 
-Wi-Fi 射频回流、ADC 模拟地、FUSB CC/I²C 和 gate driver 回流不能共用高 $di/dt$ 的功率路径。功率板的模拟参考网为 `AGND`，它连接 INA240 的 `GND/REF1/REF2/NC`、分压下臂和去耦回流，并在 `GND_STAR` 单点汇入功率地；方案 B 的 `AGND` 在 `GND_STAR` 处经板对板连接器延伸到用户交互板，作为 ESP32 ADC、LM393 和 Hall 分压/平均网络的模拟参考地；用户交互板不把 `AGND` 与控制地再次相连，`AGND` 与 `GND` 分别经板对板连接器回到 `GND_STAR` 单点汇接。`GND_KELVIN`、`GND_PWR` 和 `GND_STAR` 的关系见 [gate-drive.md](gate-drive.md)。
+Wi-Fi 射频回流、ADC 模拟地、FUSB CC/I²C 和 gate driver 回流不能共用高 $di/dt$ 的功率路径。功率板的模拟参考网为 `AGND`，它连接 INA240 的 `GND/REF1/REF2/NC`、分压下臂和去耦回流，并在 `GND_STAR` 单点汇入功率地；方案 B 的 `AGND` 在 `GND_STAR` 处经板对板连接器延伸到用户交互板，作为 ESP32 ADC、LM393、Hall 分压/平均网络和过流保护逻辑（UOC2/UOC3）的模拟/本地参考地；用户交互板不把 `AGND` 与控制地再次相连，`AGND` 与 `GND` 分别经板对板连接器回到 `GND_STAR` 单点汇接。`GND_KELVIN`、`GND_PWR` 和 `GND_STAR` 的关系见 [gate-drive.md](gate-drive.md)。
 
 ## 5. 栅极驱动电源：TPS61089（方案 B）
 

@@ -31,7 +31,7 @@ GPIO14 产生单一 `CHARGE_REQ` 请求，经 74LVC08 与 `CELLS_OK` 相与形�
 
 ## 4. 过流与驱动边界
 
-过流保护的完整拓扑、许可逻辑和清除条件见 [过流保护设计](overcurrent-protection.md)。本节只定义方案 B 的控制边界：用户交互板本地硬件（`DRV5055A4` → `LM393DGKR` → 锁存/permit）负责主过流关断，`DRIVER_EN_SAFE` 经板对板连接器送到功率板 `UCC27624 EN`；ESP32 只发出 `DRIVER_EN_REQ`、`FAULT_CLEAR_N` 和两路 PWM，并读取 `OC_FAULT_MON`；MCPWM `FAULT0` 只做二级封锁、故障记录和诊断，不能替代 `DRIVER_EN_SAFE` 主关断。
+过流保护的完整拓扑、许可逻辑和清除条件见 [过流保护设计](overcurrent-protection.md)。本节只定义方案 B 的控制边界：焊笔线夹具 `DRV5055A4` 经 `H1_OUT/H2_OUT` 接用户交互板，用户交互板本地硬件（`LM393DGKR` → 锁存/permit）负责主过流关断，`DRIVER_EN_SAFE` 经板对板连接器送到功率板 `UCC27624 EN`；ESP32 只发出 `DRIVER_EN_REQ`、`FAULT_CLEAR_N` 和两路 PWM，并读取 `OC_FAULT_MON`；MCPWM `FAULT0` 只做二级封锁、故障记录和诊断，不能替代 `DRIVER_EN_SAFE` 主关断。
 
 ## 5. 控制电源
 

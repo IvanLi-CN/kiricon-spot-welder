@@ -20,8 +20,8 @@
 | `ESP32-S3FH4R2` | 用户交互板 | 五向摇杆、屏幕、蜂鸣器、I²C、ADC、PD policy 和焊接控制 |
 | `DRV5055A4` ×2 | 焊笔线夹具 → 用户交互板 | 线性霍尔备选电流采样与过流保护输入 |
 | `FUSB302B10MPX` | 功率板 | USB Type-C/PD PHY |
-| `UCC27624DGN` ×2 | 功率板 | 四只放电 MOSFET 的独立栅极驱动 |
-| `LM393DGKR` | 用户交互板 | 外部过流 comparator（双路，使用一路，另路固定偏置） |
+| `UCC27624DGN` ×2 | 功率板 | 四路低边输出，A/B 两组栅极驱动 |
+| `LM393DGKR` | 用户交互板 | 外部过流 comparator（A 路过流，B 路 HALL_LOW_REF 低电平/夹具失效检测） |
 | `UMW SN74LVC1G00DBVR` ×2 | 用户交互板 | 过流 fault latch（两只单路 NAND，SOT-23-5） |
 | `SN74LVC1G11DCKR` | 用户交互板 | driver permit（单路 3 输入 AND） |
 | `TPS61089RNR` | 功率板 | 10 V `GATE_VCC` |
@@ -53,8 +53,8 @@
 | 功率控制 MCU | CH32M030K8U7 | ESP32-S3FH4R2 | CH32M030K8U7 |
 | USB-PD | CH32M030 直接实现，见 `mcu-a.md` | [方案 B USB PD 设计](../design/pd.md) | CH32M030 直接实现 |
 | USB 数据 | CH32M030 USBFS，`PB0/PB1` 接 USB-C `D+/D−` | ESP32-S3 USB Serial/JTAG（用户交互板独立调试 USB-C） | CH32M030 USBFS |
-| 栅极驱动 | CH32M030 两路 LO 分组输出，每组驱动两只 MOSFET | UCC27624DGN ×2，四路独立 | CH32M030 两路 LO 分组输出 |
-| 放电路径过流保护 | CH32 片上 `ISP1/OPA3 → CMP2` → `TIM1` 内部刹车，无外部器件 | 功率板 LM393 → 锁存 → permit → UCC27624 EN | 与方案 A 相同 |
+| 栅极驱动 | CH32M030 两路 LO 分组输出，每组驱动两只 MOSFET | UCC27624DGN ×2，四路输出、A/B 两组控制 | CH32M030 两路 LO 分组输出 |
+| 放电路径过流保护 | CH32 片上 `ISP1/OPA3 → CMP2` → `TIM1` 内部刹车，无外部器件 | 用户交互板 LM393 → 锁存 → permit → `DRIVER_EN_SAFE` → 板对板 → 功率板 UCC27624 EN | 与方案 A 相同 |
 | 高速采样 | CH32M030 ADC/定时触发 | ESP32-S3 ADC1 GPIO1 continuous DMA | CH32M030 ADC/定时触发 |
 | MCU 间通信 | ESP32-C3 ↔ CH32M030 UART | 单颗 ESP32-S3，无 MCU 间控制 UART | 无 |
 | 方案选择 | CH32M030、ESP32-C3 路径 | ESP32-S3、UCC27624、FUSB302 路径 | CH32M030 + I²C OLED 路径 |

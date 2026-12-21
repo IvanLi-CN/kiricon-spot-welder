@@ -2,7 +2,7 @@
 
 本文描述方案 B 使用 `UCC27624DGN` ×2 的外部栅极驱动实现。方案 A 由 `CH32M030K8U7` 的 `LO0/LO1` 在 `PB8/PB10` 上输出两路分组栅极控制，每组驱动两只并联 MOSFET，不装配 `UCC27624DGN`，详见 [方案 A MCU 设计](mcu-a.md)。方案 B 的外部 comparator、故障锁存和过流 permit 位于用户交互板；方案 A 不装配这些器件，过流关断由 CH32M030 片上 `CMP2` 经内部通路触发 `TIM1` 刹车。
 
-放电开关为 4 只 [HYG006N04LS1TA](../selection/mosfet.md) 并联、低边配置，源极接电容组负极（功率地）。MCU 不连接 MOSFET 栅极；`UCC27624DGN` ×2 提供四路独立低边驱动；用户交互板上的 `LM393DGKR`、`SN74LVC1G00DBVR` ×2 与 `SN74LVC1G11DCKR` 生成 `DRIVER_EN_SAFE`，经板对板连接器送到功率板 `UCC27624 ENA/ENB`。
+放电开关为 4 只 [HYG006N04LS1TA](../selection/mosfet.md) 并联、低边配置，源极接电容组负极（功率地）。MCU 不连接 MOSFET 栅极；`UCC27624DGN` ×2 提供四路低边输出，按 A/B 两组控制；用户交互板上的 `LM393DGKR`、`SN74LVC1G00DBVR` ×2 与 `SN74LVC1G11DCKR` 生成 `DRIVER_EN_SAFE`，经板对板连接器送到功率板 `UCC27624 ENA/ENB`。
 
 ## 1. 决定驱动需求的参数
 
@@ -46,7 +46,7 @@ UCC27624 OUTA/OUTB ── R_G1..R_G4 ─→ Q1..Q4_GATE
 | 器件 | `UCC27624DGN` ×2 |
 | 封装 | VSSOP-8 PowerPAD |
 | VDD | 独立 `GATE_VCC = 10 V` |
-| 输出 | 5 A typ source/sink peak，四路独立 |
+| 输出 | 5 A typ source/sink peak，四路输出（A/B 两组控制） |
 | 输入 | TTL-compatible，3.3 V GPIO 可驱动 |
 | EN | 每路独立、active-high，内部约 200 kΩ 上拉 |
 | UVLO | 低于 UVLO 时输出由内部下拉保持低 |
@@ -93,7 +93,9 @@ WELD_DRAIN Kelvin ── RDP 1.00 kΩ ──┬── INA240 IN+
 MOSFET source Kelvin ── RSP 1.00 kΩ ──┬── INA240 IN−
                                        └── RSN 1.00 kΩ ── AGND
 INA240 OUT ── ISENSE_AMP → 板对板 → ESP32 GPIO1/ADC1_CH0
-DRV5055A4 夹具 ── HALL_ISENSE → 用户交互板 → 1/2 分压 → LM393DGKR −IN；同一节点经 0 Ω/DNI 作为 ADC 备选输入
+DRV5055A4 夹具 H1_OUT/H2_OUT → 用户交互板 1.00 kΩ/1.00 kΩ 平均 → HALL_ISENSE
+HALL_ISENSE → 100 kΩ/100 kΩ → HALL_OC → LM393DGKR A −IN；HALL_ISENSE 经 0 Ω/DNI 作为 ADC 备选输入（在分压前）
+3V3 ── 10.0 kΩ/1.37 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
 ```
 
 其中 `x` 取 1–4。Q1–Q4 均为 [HYG006N04LS1TA](../selection/mosfet.md)，每只的 Pin 1 是栅极，Pin 2–3 只承担 Kelvin 栅极回流，Pin 4–8 是大电流源极，Tab 是漏极；不能把 Pin 2–3 与 Pin 4–8 的走线在器件外任意合并。四只 MOSFET 的漏极 Tab 必须全部接 `WELD_DRAIN`，四只功率源极 Pin 4–8 必须全部接 `GND_PWR`。
@@ -102,7 +104,7 @@ DRV5055A4 夹具 ── HALL_ISENSE → 用户交互板 → 1/2 分压 → LM393
 
 续流二极管为 10 只 `D_FW1`–`D_FW10`（SB2060L，TO-277，背面焊片为阴极）：阳极全部接 `WELD_DRAIN`，阴极焊片全部接 `PACK_P`。MOSFET 关断瞬间，焊接回路电感电流经 `WELD_DRAIN → D_FWx → PACK_P → 焊笔/工件 → WELD_DRAIN` 续流，不经过电容组或已关断的 MOSFET；二极管极性不能反接。
 
-触点检测分压网络不是 MOSFET 的功率采样电阻；对应方案的 `CH32_CONTACT_SENSE` 或 `ESP32_CONTACT_SENSE` 只做接触确认，完整拓扑、取值和布局见 [触发与联锁](trigger-and-interlock.md) §3.2。电流测量的 INA240 则单独以 `WELD_DRAIN` 与功率源极 Kelvin 点作差分输入，不能把接触检测电阻当作电流分流器。INA240 及其两路输入分压放在功率 PCB；`LM393DGKR`、`OC_REF`、故障锁存、driver permit 和 `DRV5055A4` 接口放在用户交互板；`DRV5055A4` 夹具本身不在功率板。跨板网络以 [板对板连接器网络](board-to-board.md) 为准。
+触点检测分压网络不是 MOSFET 的功率采样电阻；对应方案的 `CH32_CONTACT_SENSE` 或 `ESP32_CONTACT_SENSE` 只做接触确认，完整拓扑、取值和布局见 [触发与联锁](trigger-and-interlock.md) §3.2。电流测量的 INA240 则单独以 `WELD_DRAIN` 与功率源极 Kelvin 点作差分输入，不能把接触检测电阻当作电流分流器。INA240 及其两路输入分压放在功率 PCB；`LM393DGKR`、`OC_REF`、`HALL_LOW_REF`、故障锁存、driver permit 和 `H1_OUT/H2_OUT` 接口放在用户交互板；`DRV5055A4` 夹具本身不在功率板。跨板网络以 [板对板连接器网络](board-to-board.md) 为准。
 
 ## 5. 栅极负载与驱动能力
 

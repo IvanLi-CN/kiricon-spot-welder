@@ -6,11 +6,11 @@
 
 | 板卡 | 器件 | 职责 |
 | --- | --- | --- |
-| 用户交互板 | `ESP32-S3FH4R2`、`DRV5055A4` 接口、`LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR` | 五向摇杆、SPI 屏幕、蜂鸣器、I²C 主机、ADC、PD policy、状态机、焊接控制和过流保护 |
+| 用户交互板 | `ESP32-S3FH4R2`、`H1_OUT/H2_OUT` 接口、`LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR` | 五向摇杆、SPI 屏幕、蜂鸣器、I²C 主机、ADC、PD policy、状态机、焊接控制和过流保护 |
 | 功率板 | `UCC27624DGN` ×2、`FUSB302B10MPX`、`INA240A1` | PD PHY、功率侧主电流采样、栅极驱动和功率回路 |
 | 板间连接 | 排线/板间连接器 | 传输控制逻辑、I²C、模拟测量、`DRIVER_EN_SAFE`、3V3 和回流地 |
 
-ESP32-S3 的 GPIO 只产生请求和测量信号。千安级过流主关断由用户交互板上的 `DRV5055A4 → LM393DGKR → fault latch/permit` 完成，`DRIVER_EN_SAFE` 再经板对板连接器送到功率板 `UCC27624 EN`；主关断不经过 ADC、CPU、I²C 或 RTOS，但经过板对板连接器。
+ESP32-S3 的 GPIO 只产生请求和测量信号。千安级过流主关断由焊笔线夹具上的 `DRV5055A4` 经 `H1_OUT/H2_OUT` 送入用户交互板，再由用户交互板上的 `LM393DGKR → fault latch/permit` 完成；`DRIVER_EN_SAFE` 经板对板连接器送到功率板 `UCC27624 EN`。主关断不经过 ADC、CPU、I²C 或 RTOS，但经过板对板连接器。
 
 ## 2. ESP32-S3 职责
 
@@ -19,7 +19,7 @@ ESP32-S3 负责：
 - 扫描五向摇杆并驱动 SPI 屏幕、蜂鸣器和状态指示；
 - 通过板间 I²C 管理 `BQ25792` 和功率板上的 `FUSB302B`；
 - 运行 USB-PD policy engine；
-- 读取板间传来的 `ISENSE_AMP`、电容电压、接触、温度、栅极电源和 VBUS 测量；`HALL_ISENSE` 从焊笔线夹具直接接入用户交互板，作为备选测量；
+- 读取板间传来的 `ISENSE_AMP`、电容电压、接触、温度、栅极电源和 VBUS 测量；`H1_OUT/H2_OUT` 从焊笔线夹具接入用户交互板并平均为 `HALL_ISENSE`，作为备选测量；
 - 运行 SAFE、CHECK、AUTO、DEBOUNCE、COUNTDOWN、FIRING、COOLDOWN 和 FAULT 状态机；
 - 通过 MCPWM 产生预焊、间隔和主焊波形请求；
 - 产生 `CHARGE_REQ`、`DRIVER_EN_REQ` 和 `FAULT_CLEAR_N`（后两者为用户交互板本地保护链路信号）；
@@ -120,7 +120,7 @@ GPIO10、16、43、44、47 均不是启动绑带脚；GPIO0/3/45/46 保持不接
 
 ### 3.5 ADC 预算
 
-关键高速通道只使用 ADC1：`ISENSE_AMP` 默认独占 100 kSPS continuous DMA；`HALL_ISENSE` 作为备选通过 0 Ω/DNI 接到同一 GPIO1/ADC1_CH0，不能与 `ISENSE_AMP` 同时装配。其他 ADC1 通道按低速 pattern 采样。ADC2 只用于两路报警的可选数字/低速读取，不用于关键连续 DMA。GPIO3 不再作为 `MID_V_SENSE`，避免启动绑带与分压网络耦合。
+关键高速通道只使用 ADC1：`ISENSE_AMP` 默认独占 100 kSPS continuous DMA；`HALL_ISENSE` 作为备选通过 0 Ω/DNI 接到同一 GPIO1/ADC1_CH0，不能与 `ISENSE_AMP` 同时装配。0 Ω/DNI 只切换 ADC 支路，不改变 Hall 传感器和保护支路始终装配。其他 ADC1 通道按低速 pattern 采样。ADC2 只用于两路报警的可选数字/低速读取，不用于关键连续 DMA。GPIO3 不再作为 `MID_V_SENSE`，避免启动绑带与分压网络耦合。
 
 ### 3.6 启动与调试约束
 
@@ -132,11 +132,11 @@ GPIO10、16、43、44、47 均不是启动绑带脚；GPIO0/3/45/46 保持不接
 
 ## 4. ADC 与波形边界
 
-`ISENSE_AMP` 默认独占 ADC1 continuous DMA，焊接窗口内以 100 kSPS 采集；`HALL_ISENSE` 经 0 Ω/DNI 作为同一 ADC 通道的备选输入，默认不装配。其他 ADC1 通道采用低速 pattern，不得改变高速电流通道的 DMA 配置。采样只用于电流/能量计算、状态联锁和诊断；用户交互板上的 Hall comparator/latch 仍是过流主关断。
+`ISENSE_AMP` 默认独占 ADC1 continuous DMA，焊接窗口内以 100 kSPS 采集；`HALL_ISENSE` 经 0 Ω/DNI 作为同一 ADC 通道的备选输入，0 Ω/DNI ADC 支路默认不装配；Hall 传感器及其保护支路始终装配。其他 ADC1 通道采用低速 pattern，不得改变高速电流通道的 DMA 配置。采样只用于电流/能量计算、状态联锁和诊断；用户交互板上的 Hall comparator/latch 仍是过流主关断。
 
 GPIO39/GPIO15 的 `WELD_PWM_A/B` 使用 MCPWM 硬件 timer/operator/event 产生单次波形；联动模式下两路使用同一 MCPWM 时间基准并配置相同动作，独立模式下可分别配置；预焊、间隔和主焊段不得依赖普通任务延时、软件忙等或 GPIO 翻转。GPIO40 只是 `DRIVER_EN_REQ`，真正的 `DRIVER_EN_SAFE` 在用户交互板由硬件许可逻辑生成，再跨板到功率板 `UCC27624 EN`。
 
-GPIO42 接收用户交互板本地持续有效的 `OC_FAULT_MON`，配置 MCPWM `FAULT0` 作为二级 one-shot/force-low。GPIO41 只有在波形停止、GPIO40 已撤销、MCPWM 已停止且当前选用的电流测量通道已回零后才允许输出故障清除脉冲；ESP32 不能直接读取 `OC_GOOD`，若过流仍存在，交叉 NAND 会在脉冲期间拉高 `FAULT_Q_N`，造成故障监视瞬态误释放。脉冲结束后读取 GPIO42 确认故障已释放；若仍为低，不得重试或继续焊接。
+GPIO42 接收用户交互板本地持续有效的 `OC_FAULT_MON`，配置 MCPWM `FAULT0` 作为二级 one-shot/force-low。GPIO41 只有在波形停止、GPIO40 已撤销、MCPWM 已停止并等待 comparator/latch 稳定后才允许输出故障清除脉冲；ESP32 不能直接读取 `OC_GOOD` 或 `HALL_OC`，默认 INA240 通道回零不能证明 Hall 保护通道已回零。清除脉冲后以 GPIO42 的 `OC_FAULT_MON` 是否释放为唯一判据；若仍为低，不得重试或继续焊接。
 
 ## 5. I²C、PD 与板间边界
 
@@ -148,7 +148,7 @@ I²C 总线只由当前装配方案的 MCU 驱动。方案 A 与方案 B 使用�
 
 板间连接器的完整网络、方向和端点以 [板对板连接器网络](board-to-board.md) 为唯一来源；本方案包含电源/地、I²C/PD 中断、模拟采样、充电/过压状态、`DRIVER_EN_SAFE` 以及焊接控制网络。`DRIVER_EN_REQ`、`FAULT_CLEAR_N`、`OC_FAULT_MON` 均为用户交互板本地信号，不跨板。
 
-原始 `WELD_DRAIN`、功率源极 Kelvin、高阻分压节点和 INA240 输入不跨越板间连接器；`OC_REF` 在用户交互板本地产生，不跨越板间连接器。
+原始 `WELD_DRAIN`、功率源极 Kelvin、未缓冲的高压/高阻节点和 INA240 输入不跨越板间连接器；经过分压/缓冲的测量网络按 [板对板连接器网络](board-to-board.md) 跨板。`OC_REF` 和 `HALL_LOW_REF` 在用户交互板本地产生，不跨越板间连接器。
 
 ## 6. 复位与安全默认态
 
@@ -169,7 +169,7 @@ ESP32-S3 的 watchdog、MCPWM fault 和软件状态机不能替代用户交互�
 - MCPWM 单次预焊/间隔/主焊波形不重复、不延长；
 - `WELD_PWM_A/B` 在联动模式下同步、独立模式下互不影响，两路在复位/掉电时均为低；
 - 用户交互板上的 `LM393DGKR → 锁存/SN74LVC1G11 permit → DRIVER_EN_SAFE` 经板对板到 `UCC27624 EN` 的主关断不依赖 ESP32-S3 软件；
-- `DRV5055A4` 夹具在 0 A、900 A、1400 A、2000 A 下 `HALL_ISENSE` 输出与 `0 Ω/DNI` 备选 ADC 通道可用，过流比较器按 `OC_REF` 动作；
+- `DRV5055A4` 夹具在 0 A、900 A、1400 A、2000 A 下 `HALL_ISENSE` 输出与 `0 Ω/DNI` 备选 ADC 通道可用，过流比较器按 `OC_REF` 动作；夹具未连接或 `HALL_OC < HALL_LOW_REF` 时 `OC_GOOD=0`；
 - `OC_FAULT_MON` 能触发 MCPWM 二级封锁并保持故障显示；
 - I²C、FUSB302 attach、PDO、Request、Accept/PS_RDY、detach 和 Hard Reset 正常；
 - USB 调试、I²C、模拟测量和故障信号在焊接干扰下满足完整性要求；
