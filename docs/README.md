@@ -54,7 +54,7 @@
 | [protection.md](selection/protection.md) | BW6103 过压保护器件对比 |
 | [mcu-selection.md](selection/mcu-selection.md) | 方案 A/B/C MCU、外部器件和接口对比 |
 | [gate-driver.md](selection/gate-driver.md) | 方案 B 的 UCC27624DGN 外部 MOS driver 选型 |
-| [overcurrent.md](selection/overcurrent.md) | LM393、SR latch、driver permit 器件选型与依据 |
+| [overcurrent.md](selection/overcurrent.md) | LM393、SR latch、driver permit 与 DRV5055A4 Hall 夹具选型与依据 |
 | [welding-head.md](selection/welding-head.md) | 焊笔实测与评价 |
 
 ## 笔记

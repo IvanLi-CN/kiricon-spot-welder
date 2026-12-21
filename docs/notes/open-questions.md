@@ -24,7 +24,7 @@
 | **TOLL/TO-277 装配** | 需首板验证回流焊/热风工艺 | 首板逐只测通断和热循环 | 能否可靠焊接 |
 | 四管均流 | 目标最大/最小 <1.5 | 每只 Kelvin 测电流 | MOSFET SOA、热和校准 |
 | UCC27624 EN 默认态 | 外部 EN 与 permit 下拉；UVLO 保持低 | 用户交互板无电/未连接、reset、brownout、下载、UVLO 测试 | 防止误导通 |
-| Hall 过流门槛 | 用户交互板 `LM393DGKR`；`HALL_ISENSE` 2000 A≈2.004 V，100 kΩ/100 kΩ 后 `HALL_OC`≈1.002 V；`OC_REF` 由 3V3 经 1.00 kΩ/(392 Ω + RV_OC 100 Ω) 分压（约 1.0115 V，标称约 2105 A）；B 通道 `HALL_LOW_REF`≈0.398 V 检测夹具失效 | 校准夹具立装朝向与霍尔输出，注入电流阶跃测 comparator 输出，测试夹具断开/低电平失效 | 动作点、残余公差与失效安全 |
+| Hall 过流门槛 | 用户交互板 `LM393DGKR`；`HALL_ISENSE` 2000 A≈2.004 V，100 kΩ/100 kΩ 后 `HALL_OC`≈1.002 V；`OC_REF` 由 3V3 经 `(392 Ω + RV_OC 100 Ω)/(1.00 kΩ + 392 Ω + RV_OC 100 Ω)` 分压（约 1.0115 V，标称约 2105 A）；B 通道 `HALL_LOW_REF`≈0.497 V 检测单颗低电平/夹具失效 | 校准夹具侧装朝向与霍尔输出，注入电流阶跃测 comparator 输出，测试夹具断开/单颗低电平失效 | 动作点、残余公差与失效安全 |
 | NAND SR latch 极性 | 用户交互板 `SN74LVC1G00DBVR` ×2；`OC_GOOD`/`FAULT_CLEAR_N`/`OC_LATCH_OK` 方程已定义 | 原理图真值表检查及上电测试 | latch 方向与启动态 |
 | DRIVER_EN_SAFE | 用户交互板单路 3 输入 AND `SN74LVC1G11DCKR`，经板对板到功率板 UCC27624 EN | 逐项枚举请求、过流、锁存、复位组合；断板/无电测试 | 主关断逻辑正确性 |
 | 主关断链路 | 用户交互板 comparator→permit→板对板→功率板 UCC27624 EN→gate | 同屏测 comparator、latch、板对板信号、EN、gate、VDS | 总关断时间与连接器延迟 |

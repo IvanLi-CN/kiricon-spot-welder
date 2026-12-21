@@ -95,7 +95,7 @@ MOSFET source Kelvin ── RSP 1.00 kΩ ──┬── INA240 IN−
 INA240 OUT ── ISENSE_AMP → 板对板 → ESP32 GPIO1/ADC1_CH0
 DRV5055A4 夹具 H1_OUT/H2_OUT → 用户交互板 1.00 kΩ/1.00 kΩ 平均 → HALL_ISENSE
 HALL_ISENSE → 100 kΩ/100 kΩ → HALL_OC → LM393DGKR A −IN；HALL_ISENSE 经 0 Ω/DNI 作为 ADC 备选输入（在分压前）
-3V3 ── 10.0 kΩ/1.37 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
+3V3 ── 8.45 kΩ/1.50 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
 ```
 
 其中 `x` 取 1–4。Q1–Q4 均为 [HYG006N04LS1TA](../selection/mosfet.md)，每只的 Pin 1 是栅极，Pin 2–3 只承担 Kelvin 栅极回流，Pin 4–8 是大电流源极，Tab 是漏极；不能把 Pin 2–3 与 Pin 4–8 的走线在器件外任意合并。四只 MOSFET 的漏极 Tab 必须全部接 `WELD_DRAIN`，四只功率源极 Pin 4–8 必须全部接 `GND_PWR`。

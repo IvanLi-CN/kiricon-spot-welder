@@ -136,9 +136,9 @@ INA240 的两个输入必须 Kelvin 接到：
 
 INA240A1、输入分压电阻和输入滤波器放在功率 MOSFET PCB 上，不放在用户交互板或板对板连接器另一侧。`LM393DGKR`、`H1_OUT/H2_OUT` 的 1.00 kΩ/1.00 kΩ 平均网络、`HALL_ISENSE` 的 100 kΩ/100 kΩ 输入衰减、`OC_REF`/`HALL_LOW_REF` 分压、10 kΩ `OC_GOOD` 上拉、UOC2A/UOC2B（SN74LVC1G00DBVR ×2）和 UOC3 SN74LVC1G11DCKR 放在用户交互板；`DRV5055A4` 夹具位于焊笔线上，不在功率板。`DRIVER_EN_SAFE` 从用户交互板经板对板送到功率板 UCC27624 EN。原始 WELD_DRAIN、功率源极 Kelvin、未缓冲的高压/高阻节点和 INA240 IN+/IN− 走线均不得通过板对板排针；`OC_REF` 和 `HALL_LOW_REF` 在用户交互板本地产生。
 
-在功率 PCB 上，INA240 输出只作为 `ISENSE_AMP` 经板对板连接器送用户交互板 ESP32 GPIO1/ADC1_CH0。`DRV5055A4` 夹具通过 `3V3`、`AGND`、`H1_OUT`、`H2_OUT` 线束接用户交互板，在用户交互板完成 1.00 kΩ/1.00 kΩ 平均得到 `HALL_ISENSE`；一路经 0 Ω/DNI 作为 GPIO1 的备选测量输入，另一路经 100 kΩ/100 kΩ 衰减送 `LM393DGKR A −IN`。`LM393DGKR B` 用 `HALL_LOW_REF` 监测夹具未连接/低电平失效；A/B 输出并接形成 `OC_GOOD`，在用户交互板本地进入 permit 与 latch。锁存后的 `OC_FAULT_MON` 接 ESP32 GPIO42/MCPWM FAULT0，`DRIVER_EN_SAFE` 经板对板送功率板 UCC27624 EN。
+在功率 PCB 上，INA240 输出只作为 `ISENSE_AMP` 经板对板连接器送用户交互板 ESP32 GPIO1/ADC1_CH0。`DRV5055A4` 夹具通过 `3V3`、`GND`、`H1_OUT`、`H2_OUT` 线束接用户交互板，在用户交互板完成 1.00 kΩ/1.00 kΩ 平均得到 `HALL_ISENSE`；一路经 0 Ω/DNI 作为 GPIO1 的备选测量输入，另一路经 100 kΩ/100 kΩ 衰减送 `LM393DGKR A −IN`。`LM393DGKR B` 用 `HALL_LOW_REF` 监测夹具未连接/低电平失效；A/B 输出并接形成 `OC_GOOD`，在用户交互板本地进入 permit 与 latch。锁存后的 `OC_FAULT_MON` 接 ESP32 GPIO42/MCPWM FAULT0，`DRIVER_EN_SAFE` 经板对板送功率板 UCC27624 EN。
 
-板对板排针传输的网络以 [板对板连接器网络](board-to-board.md) 为准：`3V3` 从功率板 TPS62933DRLR 送至用户交互板，`AGND` 与 `GND` 分开回流，不在用户交互板再次相连，只在功率板 `GND_STAR` 单点汇接。INA240 输出到用户交互板 ADC 的可选 RC 和串联电阻放在用户交互板、靠近 GPIO1/ADC1_CH0；INA240 的电源去耦放在功率 PCB、靠近 VS 引脚。功率板上的输入网络应按“Kelvin 取样点 → 对称输入分压 → INA240 输入滤波 → INA240”顺序布置，避免输入差分对跨越高电流铜排、栅极走线或续流回路。
+板对板排针传输的网络以 [板对板连接器网络](board-to-board.md) 为准：`3V3` 从功率板 TPS62933DRLR 送至用户交互板；用户交互板只有一张 `GND` 地网，模拟回流与数字/射频回流在布局上分区并在连接器/ADC 附近单点汇合；板对板只传 `GND`，功率板端接 `GND_STAR`，不另传 `AGND`。INA240 输出到用户交互板 ADC 的可选 RC 和串联电阻放在用户交互板、靠近 GPIO1/ADC1_CH0；INA240 的电源去耦放在功率 PCB、靠近 VS 引脚。功率板上的输入网络应按“Kelvin 取样点 → 对称输入分压 → INA240 输入滤波 → INA240”顺序布置，避免输入差分对跨越高电流铜排、栅极走线或续流回路。
 
 ## 5. 栅极回路
 

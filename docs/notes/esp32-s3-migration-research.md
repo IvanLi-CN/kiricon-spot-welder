@@ -2,7 +2,7 @@
 
 ## 1. 结论摘要
 
-方案 B 采用 `ESP32-S3FH4R2`、外部 MOS driver、外部 comparator/latch/permit 和 `FUSB302B`；方案 A 不使用本文的 ESP32-S3 接口。ESP32-S3 的 ADC1、MCPWM、通用定时器和 GPIO Matrix 足以承担测量、波形生成及二级 fault 处理；千安级过流主关断必须由外部 comparator 直接撤销 driver permit，不依赖 ADC、CPU、中断或 RTOS。FUSB302B 只承担 USB Type-C/PD PHY 与协议辅助，PD policy engine 和充电功率路径由 ESP32 固件及外部电源器件完成。
+方案 B 采用 `ESP32-S3FH4R2`、外部 MOS driver、外部 comparator/latch/permit 和 `FUSB302B`；方案 A 不使用本文的 ESP32-S3 接口。ESP32-S3 的 ADC1、MCPWM、通用定时器和 GPIO Matrix 足以承担测量、波形生成及二级 fault 处理；千安级过流主关断必须由外部 comparator 直接关闭 `UCC27624` 输出，不依赖 ADC、CPU、中断或 RTOS。FUSB302B 只承担 USB Type-C/PD PHY 与协议辅助，PD policy engine 和充电功率路径由 ESP32 固件及外部电源器件完成。
 
 **ADC 结论：** 关键高速电流采样固定使用 ADC1；总压、中点、接触、NTC、背光、GATE_VCC 和 VBUS 使用已冻结的 ADC1 慢速通道。ADC 只负责测量、记录、能量积分和软件状态判断，不承担过流硬关断。
 
@@ -45,8 +45,8 @@ MCPWM fault 输入经过 GPIO Matrix 同步，不能把任意窄 comparator 脉�
 ```text
 DRV5055A4 夹具 → H1_OUT/H2_OUT → 用户交互板 1.00 kΩ/1.00 kΩ 平均 → HALL_ISENSE
 HALL_ISENSE → 100 kΩ/100 kΩ → HALL_OC → LM393DGKR A −IN（用户交互板）
-3V3 → 1.00 kΩ / (392 Ω + RV_OC 100 Ω) → OC_REF → LM393DGKR A +IN
-3V3 → 10.0 kΩ / 1.37 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
+3V3 → (392 Ω + RV_OC 100 Ω)/(1.00 kΩ + 392 Ω + RV_OC 100 Ω) → OC_REF → LM393DGKR A +IN
+3V3 → 8.45 kΩ / 1.50 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
 LM393DGKR A/B 输出并接 + 10 kΩ 上拉 → OC_GOOD ─┬→ UOC2A/UOC2B 交叉 NAND → OC_LATCH_OK
                                                    │            ↑ GPIO41 FAULT_CLEAR_N
                                                    └→ UOC3 SN74LVC1G11DCKR → DRIVER_EN_SAFE → 板对板 → 功率板 UCC27624 EN
@@ -56,7 +56,7 @@ OC_LATCH_OK → GPIO42 / MCPWM FAULT0
 INA240A1 → ISENSE_AMP → 板对板 → 用户交互板 ESP32 GPIO1/ADC1_CH0（主测量）
 ```
 
-`LM393DGKR` 使用 3V3 供电、开路集电极输出和 10 kΩ 上拉；`HALL_ISENSE` 经 100 kΩ/100 kΩ 衰减后送入 A 通道 `−IN`，`OC_REF` 由 `3V3` 经 `1.00 kΩ / (392 Ω + RV_OC 100 Ω)` 分压送入 A 通道 `+IN`；B 通道用 `HALL_LOW_REF` 检测夹具未连接/低电平失效，A/B 输出并接形成 `OC_GOOD`。保护器件位于用户交互板，`DRIVER_EN_SAFE` 经板对板到功率板 UCC27624 EN。UCC27624 的 EN、输入和栅极回路必须有外部安全默认态、UVLO、下拉、独立栅极电阻、栅源钳位和 Kelvin 回流。ESP32 GPIO 只输出 3.3 V 逻辑 PWM/请求，不直接连接 MOSFET 高压栅极。
+`LM393DGKR` 使用 3V3 供电、开路集电极输出和 10 kΩ 上拉；`HALL_ISENSE` 经 100 kΩ/100 kΩ 衰减后送入 A 通道 `−IN`，`OC_REF` 由 `3V3` 经 `(392 Ω + RV_OC 100 Ω)/(1.00 kΩ + 392 Ω + RV_OC 100 Ω)` 分压送入 A 通道 `+IN`；B 通道用 `HALL_LOW_REF` 检测夹具未连接/低电平失效，A/B 输出并接形成 `OC_GOOD`。保护器件位于用户交互板，`DRIVER_EN_SAFE` 经板对板到功率板 UCC27624 EN。UCC27624 的 EN、输入和栅极回路必须有外部安全默认态、UVLO、下拉、独立栅极电阻、栅源钳位和 Kelvin 回流。ESP32 GPIO 只输出 3.3 V 逻辑 PWM/请求，不直接连接 MOSFET 高压栅极。
 
 ## 6. FUSB302B 分工
 

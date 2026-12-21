@@ -25,8 +25,8 @@ DRV5055A4 ×2 ── H1_OUT/H2_OUT ── 用户交互板 1.00 kΩ/1.00 kΩ 平�
                                                         ├── 0 Ω/DNI → ESP32 GPIO1/ADC1_CH0（备选测量）
                                                         └── 100 kΩ/100 kΩ → HALL_OC → LM393DGKR A −IN
 用户交互板本地保护：
-3V3 ── 1.00 kΩ/(392 Ω + RV_OC 100 Ω) → OC_REF → LM393DGKR A +IN
-3V3 ── 10.0 kΩ/1.37 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
+3V3 ── (392 Ω + RV_OC 100 Ω)/(1.00 kΩ + 392 Ω + RV_OC 100 Ω) → OC_REF → LM393DGKR A +IN
+3V3 ── 8.45 kΩ/1.50 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
 LM393DGKR A/B 输出并接 + 10 kΩ 上拉 → OC_GOOD ──┬── SN74LVC1G11DCKR ── DRIVER_EN_SAFE ── 板对板 ── 功率板 UCC27624 EN
                                    └── SN74LVC1G00DBVR ×2 SR latch ── OC_FAULT_MON ── ESP32 GPIO42/MCPWM FAULT0
 ```
@@ -51,8 +51,8 @@ INA240 属于功率板主测量链；DRV5055A4 夹具不在功率板，其 `H1_O
 DRV5055A4 H1/H2 → H1_OUT/H2_OUT → 用户交互板 1.00 kΩ/1.00 kΩ 平均 → HALL_ISENSE
        ├── 0 Ω/DNI → 用户交互板 ESP32 GPIO1/ADC1_CH0（备选测量，默认不装配）
        └── 100 kΩ/100 kΩ → HALL_OC → LM393DGKR A −IN（用户交互板）
-3V3 ── 1.00 kΩ/(392 Ω + RV_OC 100 Ω) → OC_REF → LM393DGKR A +IN
-3V3 ── 10.0 kΩ/1.37 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
+3V3 ── (392 Ω + RV_OC 100 Ω)/(1.00 kΩ + 392 Ω + RV_OC 100 Ω) → OC_REF → LM393DGKR A +IN
+3V3 ── 8.45 kΩ/1.50 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
 LM393DGKR A/B 输出并接 + 10 kΩ 上拉 → OC_GOOD ──┬── SN74LVC1G11DCKR ── DRIVER_EN_SAFE ── 板对板 ── 功率板 UCC27624 EN
                                    └── SN74LVC1G00DBVR ×2 SR latch ── OC_FAULT_MON → ESP32 GPIO42/MCPWM FAULT0
 ```
@@ -93,30 +93,31 @@ INA240A1 OUT ──┬── 100 Ω ──┬──► CH32 PA8 / ADC_IN7（ISEN
 
 方案 B 没有 `ISENSE_CMP`；方案 B 主测量使用 `INA240A1` 的 `ISENSE_AMP`，过流保护使用用户交互板上的 `HALL_ISENSE → 100 kΩ/100 kΩ → HALL_OC → LM393DGKR A`，B 通道用 `HALL_LOW_REF` 检测夹具失效，见 [过流保护设计](overcurrent-protection.md)。方案 A/C 的寄存器与阈值见 [mcu-a.md](mcu-a.md) 3.5、3.8。
 
-### 2.2 模拟参考地的单点连接
+### 2.2 参考地与单点连接
 
-采样链涉及三个地/参考名，必须按下面的关系收敛到一点，否则电流采样增益和过流阈值都会随回流偏移：
+采样链涉及功率板本地模拟参考和用户交互板唯一地网，必须按下面的关系收敛，否则电流采样增益和过流阈值会随回流偏移：
 
 | 名称 | 范围 | 连接 |
 | --- | --- | --- |
-| `AGND` | 功率板本地模拟参考；方案 B 经板对板延伸到用户交互板 | 功率板连接 RDN/RSN 分压下臂、INA240 `GND/REF1/REF2/NC`、`VS` 去耦回流、触点检测分压器下臂和 `R_DRAIN_DET`；用户交互板连接 LM393/Hall 分压与平均网络、`OC_REF`/`HALL_LOW_REF` 去耦、UOC2/UOC3 的 GND 和 `ISENSE_AMP`/`HALL_ISENSE` ADC 滤波回流；方案 A/C 的 `ISENSE_AMP`/`ISENSE_CMP` 滤波电容在本板 |
+| `AGND` | 功率板本地模拟参考 | 功率板连接 RDN/RSN 分压下臂、INA240 `GND/REF1/REF2/NC`、`VS` 去耦回流、触点检测分压器下臂和 `R_DRAIN_DET`；仅在功率板 `GND_STAR` 单点汇入功率地；不跨板，不作为用户交互板独立地网 |
 | `GND_KELVIN` | 功率板 Kelvin 源极回流 | 连接 Q1–Q4 的 Pin 2–3、栅极下拉和 18 V 稳压管回流 |
 | `GND_PWR` | 功率大电流回流 | 连接 PACK_N 与 Q1–Q4 功率源极 Pin 4–8 |
+| `GND` | 用户交互板唯一地网 | ESP32、显示、摇杆、蜂鸣器、LM393、Hall 分压/平均网络、`OC_REF`/`HALL_LOW_REF` 去耦、UOC2/UOC3 和 ADC 滤波回流；经板对板连接器在功率板 `GND_STAR` 单点汇入功率地 |
 
 单点规则：
 
 ```text
 GND_KELVIN ──┐
-GND_PWR ─────┼── GND_STAR（唯一汇接点，位于电容组负极/功率回流端）
+GND_PWR ─────┼── GND_STAR（功率板唯一汇接点，位于电容组负极/功率回流端）
 AGND ────────┘
-
-方案 B：AGND ── 板对板连接器 ── 用户交互板模拟地
+                  ▲
+                  │ 板对板 GND
+             用户交互板 GND（全板唯一地网）
 ```
 
-- `GND_STAR` 是唯一汇接点，`GND_KELVIN`、`GND_PWR`、`AGND` 只在此处相连；原理图用明确的 net-tie 表达，不放置第二个连接点。
-- `AGND` 是功率板模拟参考网；方案 B 从 `GND_STAR` 处经板对板连接器延伸到用户交互板，作为 ESP32 ADC、LM393 和过流保护逻辑的模拟/本地参考地；方案 A/C 不需要跨板，`ISENSE_AMP`/`ISENSE_CMP` 直接以本板 `AGND` 为参考。
-- 用户交互板不把 `AGND` 与控制地 `GND` 再次相连；`AGND` 与 `GND` 分别经板对板连接器回到功率板，在 `GND_STAR` 单点汇接。用户交互板上的 ADC 输入滤波、Hall 平均/分压网络、LM393 去耦回流以及 UOC2/UOC3 的 GND 接 `AGND`；数字、显示和射频回流接 `GND`。ESP32 与保护逻辑之间的 GPIO 入口各串 100 Ω，AGND 与 GND 只在功率板 `GND_STAR` 单点汇接。
-- `AGND` 不是独立浮地网络，也不是临时网络；它必须经 `GND_STAR` 回到功率地。
+- `GND_STAR` 是功率板唯一汇接点，`GND_KELVIN`、`GND_PWR`、`AGND` 只在此处相连；原理图用明确的 net-tie 表达，不放置第二个连接点。
+- 用户交互板只有一张 `GND` 地网：ESP32 的 ADC、保护逻辑、Hall 分压/平均和数字/射频回流都使用同一个 `GND`，不得在用户交互板另建 `AGND` 网络。模拟回流和数字/射频回流在布局上分区，并在板对板连接器/ADC 附近单点汇合。
+- 板对板连接器只传 `GND`，不单独传 `AGND`；功率板端 `GND` 接 `GND_STAR`。方案 A/C 的 `ISENSE_AMP`/`ISENSE_CMP` 滤波电容以功率/控制板本板 `AGND` 为参考。
 
 测量对象是 **4 只 MOSFET 并联后的 $V_{DS}$**，用已知的 $R_{DS(on)}$ 反推电流：
 
@@ -157,7 +158,7 @@ $I=\frac{V_{DS}}{R_{DS(on)}}$
 | 7 | REF1 | 接 `AGND` |
 | 8 | OUT | 方案 B 接 `ISENSE_AMP` 跨板到用户交互板；方案 A/C 在功率/控制板本地接 `ISENSE_AMP` 并分叉到 `ISENSE_CMP`。方案 B 过流保护不再使用 INA240 输出分支，而由用户交互板的 `HALL_ISENSE` 支路完成 |
 
-`REF1` 和 `REF2` 都接地，输出为单向、地参考信号。`AGND` 不是临时网络，而是功率板本地的模拟参考网：它连接 `RDN/RSN` 分压下臂、INA240 的 `GND`、`REF1`、`REF2`、`NC`、`VS` 去耦回流、触点检测分压器下臂和 `R_DRAIN_DET`。它必须在 `GND_STAR`（功率源极 Kelvin 与 `GND_PWR` 的单点汇接处，见 [gate-drive.md](gate-drive.md) §4）单点汇入功率地，不能在用户交互板或板对板连接器上再与控制地相连；方案 B 另经板对板连接器把 `AGND` 延伸到用户交互板作为 ADC 和 LM393 模拟参考地，方案 A/C 不需要跨板。`VS` 去耦和 INA240 的 GND 都必须回到这个参考点。
+`REF1` 和 `REF2` 都接地，输出为单向、地参考信号。`AGND` 不是临时网络，而是功率板本地的模拟参考网：它连接 `RDN/RSN` 分压下臂、INA240 的 `GND`、`REF1`、`REF2`、`NC`、`VS` 去耦回流、触点检测分压器下臂和 `R_DRAIN_DET`。它必须在 `GND_STAR`（功率源极 Kelvin 与 `GND_PWR` 的单点汇接处，见 [gate-drive.md](gate-drive.md) §4）单点汇入功率地；`AGND` 不跨板，方案 B 的用户交互板使用单一 `GND`，经板对板连接器在功率板 `GND_STAR` 汇接。`VS` 去耦和 INA240 的 GND 都必须回到这个参考点。
 
 注意：`INA240A1` 的 D（SOIC-8）封装引脚排列与 PW（TSSOP-8）不同；如果 PCB 使用 SOIC-8，必须按数据手册重新映射，不能沿用本表。
 
@@ -183,7 +184,7 @@ INA240 OUT ── ISENSE_AMP → 板对板 → ESP32 GPIO1/ADC1_CH0
 
 $$V_{IN+}=\frac{V_D}{2},\qquad V_{IN-}=\frac{V_S}{2},\qquad V_{IN+}-V_{IN-}=\frac{V_{DS}}{2}$$
 
-RDP/RDN 与 RSP/RSN 构成两路相同的 1/2 衰减器；每一路下臂接功率板本地 `AGND`，该参考点以 Kelvin 方式回到 MOSFET 功率源极/`GND_PWR` 星点，不接用户交互板远端地。两路上下臂分别匹配（0.1%），并与 INA240 输入串联电阻和滤波元件成对布局。电阻值固定为 RDP = RDN = RSP = RSN = 1.00 kΩ。INA240 `REF1`、`REF2` 接地，输出为单向地参考信号。
+RDP/RDN 与 RSP/RSN 构成两路相同的 1/2 衰减器；每一路下臂接功率板本地 `AGND`，该参考点以 Kelvin 方式回到 MOSFET 功率源极/`GND_PWR` 星点，不借用户交互板 `GND` 回流。两路上下臂分别匹配（0.1%），并与 INA240 输入串联电阻和滤波元件成对布局。电阻值固定为 RDP = RDN = RSP = RSN = 1.00 kΩ。INA240 `REF1`、`REF2` 接地，输出为单向地参考信号。
 
 ### 3.2.1 双 PCB 的器件位置
 
@@ -193,7 +194,7 @@ INA240A1、四个输入分压电阻和 INA240 输入滤波元件全部放在功�
 
 不要把 `WELD_DRAIN`、功率源极、原始 IN+/IN− 或未缓冲的高压/高阻节点引到用户交互板；这些节点在高 $di/dt$ 环境下会把功率瞬态带入用户交互板。经过分压/缓冲的测量网络按 [板对板连接器网络](board-to-board.md) 跨板。`OC_REF` 和 `HALL_LOW_REF` 在用户交互板本地由 `3V3` 分压产生，不从功率板跨板。
 
-用户交互板放置 `ISENSE_AMP`/`HALL_ISENSE` 到 ESP32 GPIO1/ADC1_CH0 的可选小 RC/串联电阻、`LM393DGKR`、`OC_REF`、`HALL_LOW_REF`、SN74LVC1G00DBVR ×2、SN74LVC1G11DCKR 以及 `HALL_ISENSE` 平均/分压网络；功率板不再放置这些保护器件。`INA240` 输出只作为 `ISENSE_AMP` 跨板到用户交互板；焊笔线夹具通过 `3V3`、`AGND`、`H1_OUT`、`H2_OUT` 线束接用户交互板，在用户交互板完成平均，不经过功率板。ADC 参考地从连接器的 `AGND` 进入用户交互板模拟地，用户交互板不再把它与控制地 `GND` 相连；`GND` 与 `AGND` 分别经板对板连接器回到功率板 `GND_STAR` 单点汇接，不能使用功率大电流回流路径作为 ADC 回流。全部跨板信号以 [板对板连接器网络](board-to-board.md) 为准。
+用户交互板放置 `ISENSE_AMP`/`HALL_ISENSE` 到 ESP32 GPIO1/ADC1_CH0 的可选小 RC/串联电阻、`LM393DGKR`、`OC_REF`、`HALL_LOW_REF`、SN74LVC1G00DBVR ×2、SN74LVC1G11DCKR 以及 `HALL_ISENSE` 平均/分压网络；功率板不再放置这些保护器件。`INA240` 输出只作为 `ISENSE_AMP` 跨板到用户交互板；焊笔线夹具通过 `3V3`、`GND`、`H1_OUT`、`H2_OUT` 线束接用户交互板，在用户交互板完成平均，不经过功率板。用户交互板只有一张 `GND` 地网，ESP32 ADC、保护逻辑和夹具回流均使用该 `GND`；板对板连接器只传 `GND`，在功率板端接 `GND_STAR`，不能使用功率大电流回流路径作为 ADC 回流。全部跨板信号以 [板对板连接器网络](board-to-board.md) 为准。
 
 ### 3.3 信号链与 ADC 量程
 
@@ -411,4 +412,4 @@ $$R_{DS}=\frac{\int V_{DS}\,dt}{C\cdot\Delta V}$$
 | INA240 关断过载恢复时间 | 决定开通后的 sampling blanking；目标先按 20–30 µs 验证 |
 | 4 只并联的不均流 | 影响 $R_{DS}$ 的有效值，自校准会自动吸收 |
 | 输入分压 | 1 kΩ / 1 kΩ，每支路约 2.95 mA；作为固定设计负载纳入触点检测网络 |
-| Hall 保护阈值与噪声 | 2000–2210 A 保护窗口（ADC 量程到 2500 A）；`HALL_ISENSE` 0 A≈1.646 V、2000 A≈2.004 V；100 kΩ/100 kΩ 后 `HALL_OC` 0 A≈0.823 V、2000 A≈1.002 V；`OC_REF` 约 1.0115 V（392 Ω + RV_OC 100 Ω，标称 442 Ω），标称动作点约 2105 A；需验证 trim、夹具立装朝向、极性、`HALL_LOW_REF` 失效检测和残余公差 |
+| Hall 保护阈值与噪声 | 2000–2210 A 保护窗口（ADC 量程到 2500 A）；`HALL_ISENSE` 0 A≈1.646 V、2000 A≈2.004 V；100 kΩ/100 kΩ 后 `HALL_OC` 0 A≈0.823 V、2000 A≈1.002 V；`OC_REF` 约 1.0115 V（392 Ω + RV_OC 100 Ω，标称 442 Ω），标称动作点约 2105 A；需验证 trim、夹具侧装朝向、极性、`HALL_LOW_REF` 单颗低电平/夹具失效检测和残余公差 |

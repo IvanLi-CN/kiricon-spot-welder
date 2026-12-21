@@ -104,7 +104,7 @@ BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给 TP
 
 ### 4.3 控制地与模拟地
 
-Wi-Fi 射频回流、ADC 模拟地、FUSB CC/I²C 和 gate driver 回流不能共用高 $di/dt$ 的功率路径。功率板的模拟参考网为 `AGND`，它连接 INA240 的 `GND/REF1/REF2/NC`、分压下臂和去耦回流，并在 `GND_STAR` 单点汇入功率地；方案 B 的 `AGND` 在 `GND_STAR` 处经板对板连接器延伸到用户交互板，作为 ESP32 ADC、LM393、Hall 分压/平均网络和过流保护逻辑（UOC2/UOC3）的模拟/本地参考地；用户交互板不把 `AGND` 与控制地再次相连，`AGND` 与 `GND` 分别经板对板连接器回到 `GND_STAR` 单点汇接。`GND_KELVIN`、`GND_PWR` 和 `GND_STAR` 的关系见 [gate-drive.md](gate-drive.md)。
+Wi-Fi 射频回流、ADC 模拟回流、FUSB CC/I²C 和 gate driver 回流不能共用高 $di/dt$ 的功率路径。功率板的模拟参考网为 `AGND`，它连接 INA240 的 `GND/REF1/REF2/NC`、分压下臂和去耦回流，并在 `GND_STAR` 单点汇入功率地；`AGND` 是功率板本地网络，不跨板。方案 B 的用户交互板只有一张 `GND` 地网：ESP32、显示、摇杆、蜂鸣器、LM393/Hall 分压/平均网络、过流保护逻辑（UOC2/UOC3）和 ADC 滤波回流都接该 `GND`。布局上把模拟回流与数字/射频回流分区，并在板对板连接器/ADC 附近单点汇合；不得在用户交互板另建 `AGND` 网络。板对板连接器只传 `GND`，在功率板端接 `GND_STAR`，与功率板 `AGND` 同点。`GND_KELVIN`、`GND_PWR` 和 `GND_STAR` 的关系见 [gate-drive.md](gate-drive.md)。
 
 ## 5. 栅极驱动电源：TPS61089（方案 B）
 
@@ -163,7 +163,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 
 ## 8. 焊接瞬间
 
-控制电源应与焊接储能回路隔离。焊接时 `GATE_VCC`、`3V3`、FUSB302B 和 ADC 参考不应因电容组 ESR 或母排压降掉电；功率板与控制板使用明确的 AGND/Kelvin 回流和板对板信号边界。
+控制电源应与焊接储能回路隔离。焊接时 `GATE_VCC`、`3V3`、FUSB302B 和 ADC 参考不应因电容组 ESR 或母排压降掉电；功率板使用明确的 AGND/Kelvin 回流，用户交互板使用单一 `GND`，经板对板在功率板 `GND_STAR` 汇接。
 
 | 项 | 设计判断 |
 | --- | --- |

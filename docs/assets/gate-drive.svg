@@ -34,8 +34,8 @@
 
   <rect class="bx" x="250" y="206" width="220" height="80" rx="4"/>
   <text class="t" x="360" y="230" text-anchor="middle">焊笔线夹具</text>
-  <text class="tm" x="360" y="250" text-anchor="middle">DRV5055A4 ×2（立装/侧装）</text>
-  <text class="tm" x="360" y="268" text-anchor="middle">3V3 / AGND / H1_OUT / H2_OUT</text>
+  <text class="tm" x="360" y="250" text-anchor="middle">DRV5055A4 ×2（侧装）</text>
+  <text class="tm" x="360" y="268" text-anchor="middle">3V3 / GND / H1_OUT / H2_OUT</text>
 
   <rect class="bx" x="770" y="180" width="130" height="72" rx="4"/>
   <text class="t" x="835" y="204" text-anchor="middle">焊笔 / 工件</text>

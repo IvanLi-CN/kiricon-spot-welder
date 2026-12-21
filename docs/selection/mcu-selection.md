@@ -38,7 +38,7 @@
 
 三套方案都必须满足：
 
-- 方案 B 的千安级过流主关断由用户交互板硬件 comparator/latch/permit 生成 `DRIVER_EN_SAFE`，经板对板送到功率板直接撤销 driver permit，不经过 ADC、CPU、I²C、UART 或 RTOS；方案 A/C 不增加外部保护器件，过流关断由 CH32 片上 `CMP2` 经内部通路触发 `TIM1` 硬件刹车，同样不经过 CPU；
+- 方案 B 的千安级过流主关断由用户交互板硬件 comparator/latch/permit 生成 `DRIVER_EN_SAFE`，经板对板送到功率板 `UCC27624` 的 `ENA/ENB`，直接关闭栅极驱动，不经过 ADC、CPU、I²C、UART 或 RTOS；方案 A/C 不增加外部保护器件，过流关断由 CH32 片上 `CMP2` 经内部通路触发 `TIM1` 硬件刹车，同样不经过 CPU；
 - 单体过压最终切断由 BW6103 与充电许可硬件链路完成，不依赖 MCU；
 - 方案 B 的 MCU 只发出焊接或充电请求，不能绕过硬件许可；方案 A/C 的过流刹车在芯片硬件内完成，布防/撤防窗口和恢复顺序必须按 `mcu-a.md` 3.8 执行；
 - 复位、掉电、brownout、下载、通信中断和未初始化状态默认关闭焊接与充电请求；
