@@ -101,6 +101,31 @@ INA240A1 OUT ──┬── 100 Ω ──┬──► CH32 PA8 / ADC_IN7（ISEN
 
 方案 B 没有 `ISENSE_CMP`，方案 B 使用 `OC_SENSE → 1/2 分压 → LM393DGKR`。详细寄存器与阈值见 [mcu-a.md](mcu-a.md) 3.5、3.8。
 
+### 2.2 模拟参考地的单点连接
+
+采样链涉及四个地/参考名，必须按下面的关系收敛到一点，否则电流采样增益和过流阈值都会随回流偏移：
+
+| 名称 | 范围 | 连接 |
+| --- | --- | --- |
+| `GND_PWR_SENSE_REF` | 功率板本地模拟参考 | 连接 RDN/RSN 分压下臂、INA240 `GND/REF1/REF2/NC`、`VS` 去耦回流，以及方案 A/C 的 `ISENSE_AMP`/`ISENSE_CMP` 滤波电容 |
+| `GND_KELVIN` | 功率板 Kelvin 源极回流 | 连接 Q1–Q4 的 Pin 2–3、栅极下拉和 18 V 稳压管回流 |
+| `GND_PWR` | 功率大电流回流 | 连接 PACK_N 与 Q1–Q4 功率源极 Pin 4–8 |
+| `AGND_SENSE` | 跨板模拟参考 | 方案 B 把 `GND_PWR_SENSE_REF` 的电位引到 MCU 板，作为 ESP32 ADC 参考地 |
+
+单点规则：
+
+```text
+GND_KELVIN ──┐
+GND_PWR ─────┼── GND_STAR（唯一汇接点，位于电容组负极/功率回流端）
+GND_PWR_SENSE_REF ──┘
+                         └── AGND_SENSE ── 板对板 ── MCU 板模拟地
+```
+
+- `GND_STAR` 是唯一汇接点，`GND_KELVIN`、`GND_PWR`、`GND_PWR_SENSE_REF` 只在此处相连；原理图用明确的 net-tie 表达，不放置第二个连接点。
+- `AGND_SENSE` 是 `GND_PWR_SENSE_REF` 在同一星点的跨板延伸，只用于方案 B；方案 A/C 不需要跨板，`ISENSE_AMP`/`ISENSE_CMP` 直接以本板 `GND_PWR_SENSE_REF` 为参考。
+- MCU 板收到 `AGND_SENSE` 后按 MCU 板自身的单点规则接控制地，不得再用功率大电流回流路径作为 ADC 回流。
+- `GND_PWR_SENSE_REF` 不是独立浮地网络，也不是临时网络；它必须经 `GND_STAR` 回到功率地。
+
 测量对象是 **4 只 MOSFET 并联后的 $V_{DS}$**，用已知的 $R_{DS(on)}$ 反推电流：
 
 $I=\frac{V_{DS}}{R_{DS(on)}}$
