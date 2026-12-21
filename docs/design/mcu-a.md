@@ -380,8 +380,8 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | MCU 输出 | `PA13`（QFN32 pin 2）推挽输出 `CHARGE_REQ`，高有效；10 kΩ 下拉，复位/高阻默认不请求 |
 | 去向 | 经静态装配选择接到共用 `CHARGE_REQ` 网络，送 74LVC08APW pin 5（2B） |
 | 静态选择 | 方案 A/C 由 CH32 `PA13` 驱动；方案 B 由 ESP32-S3 `GPIO14` 驱动；未选方案通过 DNI/0 Ω 隔离，禁止同时驱动 |
-| 逻辑 | `CELLS_OK = CELL1_OV_N AND CELL2_OV_N`；`CHARGE_OK = CELLS_OK AND CHARGE_REQ`；`CHARGE_OK` 分别缓冲驱动 TPS2553 EN（高有效）和 BQ25792 CE 接口级（低有效，需反相） |
-| 复位/掉电 | PA13 外部 10 kΩ 下拉，CH32 复位或掉电时 `CHARGE_REQ=0`。74LVC08 无供电时自身输出高阻，BQ25792 CE 与 TPS2553 EN 的默认关闭必须由后级反相/偏置网络保证，原理图必须明确该网络；首板验收必须测 3V3 掉电与 brownout 时 CE/EN 均保持关闭 |
+| 逻辑 | `CELLS_OK = CELL1_OV_N AND CELL2_OV_N`；`CHARGE_OK = CELLS_OK AND CHARGE_REQ`；`CHARGE_OK` 分别缓冲驱动 TPS2553 EN（高有效）和 `BQ_CE_DRV`；`BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动 BQ25792 CE（低有效），完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2 |
+| 复位/掉电 | PA13 外部 10 kΩ 下拉，CH32 复位或掉电时 `CHARGE_REQ=0`。74LVC08 无供电时自身输出高阻，BQ25792 CE 由 Q_CE 反相级的 R_CE_PU 上拉至 REGN、R_CE_BPD 下拉 Q_CE 栅极，默认保持高；TPS2553 EN 默认关闭。完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2；首板验收必须测 3V3 掉电与 brownout 时 CE/EN 均保持关闭 |
 | 固件 | 禁止用 I²C 单独绕过硬件许可开启充电；`CHARGE_REQ` 只能在 VBUS、BQ25792 配置、单体与温度检查通过后置高 |
 | 过压状态采集 | 当前 CH32 引脚预算未分配 `CELL1_OV_N`/`CELL2_OV_N` 输入；方案 A/C 仅依赖 74LVC08APW 硬件许可切断充电，不能由 MCU 区分单体故障身份。若需显示或记录故障身份，必须在后续修订中增加输入或独立采集器件 |
 
@@ -502,7 +502,7 @@ INA240 OUT ── 47 kΩ/10 kΩ ──► ISP1/OPA3（×4）──► CMP2_P
 - 故障锁存由软件完成：`AOE=0` 保证刹车后不自动重开，但故障记录依赖软件读取 `BIF` 并保存；
 - 每个脉冲的起始 blanking 窗口和末段撤防窗口内没有比较器保护，窗口长度必须在 SOA 与最坏电流上升速率下核算。
 
-共用功率板必须为两套栅极分配提供互斥装配：方案 A/C 将 Q1/Q2 的独立栅极电阻接到 `GATE_A`、Q3/Q4 接到 `GATE_B`，并使用 CH32 片上 `CMP2 → TIM1` 刹车；方案 B 保持 `UCC27624DGN` 四路输出分别接到 Q1–Q4，并使用用户交互板上的 `LM393DGKR → 锁存 → permit → DRIVER_EN_SAFE → UCC27624 EN` 硬件链路。两套栅极网络通过 DNI/`0 Ω` 选择，不得同时连接，也不得让未装配方案的驱动器输出与另一方案并联。方案 A/C 原理图不装配 `UCC27624DGN`、`FUSB302B`、`LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`；方案 B 的功率板不再放置 `LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`。
+共用功率板必须为两套栅极分配提供互斥装配：方案 A/C 将 Q1/Q2 的独立栅极电阻接到 `GATE_A`、Q3/Q4 接到 `GATE_B`，并使用 CH32 片上 `CMP2 → TIM1` 刹车；方案 B 保持单颗 `UCC27624DGN` 的双通道输出，OUTA 经独立 Rg 接 Q1/Q2，OUTB 经独立 Rg 接 Q3/Q4，并使用用户交互板上的 `LM393DGKR → 锁存 → permit → DRIVER_EN_SAFE → UCC27624 EN` 硬件链路。两套栅极网络通过 DNI/`0 Ω` 选择，不得同时连接，也不得让未装配方案的驱动器输出与另一方案并联。方案 A/C 原理图不装配 `UCC27624DGN`、`FUSB302B`、`LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`；方案 B 的功率板不再放置 `LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`。
 
 ## 6. 采样与定时器要求
 

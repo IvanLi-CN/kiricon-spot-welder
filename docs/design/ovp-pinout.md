@@ -20,7 +20,7 @@ GPIO11 CELL1_OV_N ─┐
 GPIO12 CELL2_OV_N ─┘
 CELLS_OK ─ GPIO14 CHARGE_REQ ─ gate 2 → CHARGE_OK
 CHARGE_OK ─ 3V3 ─ gate 3 → TPS2553_EN（高有效）
-CHARGE_OK ─ 3V3 ─ gate 4 → BQ_CE_DRV → 反相级 → BQ25792 CE（低有效）
+CHARGE_OK ─ 3V3 ─ gate 4 → BQ_CE_DRV → Q_CE 反相级（NX7002BKWX）→ BQ25792 CE（低有效）
 ```
 
-单体过压切断不依赖 MCU；GPIO11/12 只用于状态采集和故障身份显示。`CHARGE_REQ` 经 74LVC08 与 `CELLS_OK` 相与后，分别缓冲驱动 TPS2553 EN（高有效）和 BQ25792 CE 接口级（低有效，需反相）。
+单体过压切断不依赖 MCU；GPIO11/12 只用于状态采集和故障身份显示。`CHARGE_REQ` 经 74LVC08 与 `CELLS_OK` 相与后，分别缓冲驱动 TPS2553 EN（高有效）和 `BQ_CE_DRV`；`BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动 BQ25792 CE（低有效），完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2。

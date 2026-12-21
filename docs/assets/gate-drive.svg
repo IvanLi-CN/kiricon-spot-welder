@@ -20,7 +20,7 @@
   <text class="tm" x="360" y="134" text-anchor="middle">OC_GOOD → DRIVER_EN_SAFE</text>
 
   <rect class="bx" x="510" y="36" width="220" height="130" rx="4"/>
-  <text class="t" x="620" y="60" text-anchor="middle">功率板 UCC27624DGN ×2</text>
+  <text class="t" x="620" y="60" text-anchor="middle">功率板 UCC27624DGN</text>
   <text class="tm" x="620" y="80" text-anchor="middle">INA/INB ← WELD_PWM_A/B</text>
   <text class="tm" x="620" y="98" text-anchor="middle">ENA/ENB ← DRIVER_EN_SAFE</text>
   <text class="tm" x="620" y="116" text-anchor="middle">UCC27624 VDD = VBUS</text>

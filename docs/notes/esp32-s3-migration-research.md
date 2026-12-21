@@ -22,7 +22,7 @@
 | driver 请求 | GPIO40 `DRIVER_EN_REQ` |
 | fault 清除 | GPIO41 `FAULT_CLEAR_N` |
 | 锁存 fault | GPIO42 `OC_FAULT_MON` + MCPWM FAULT0 |
-| 外部 driver | `UCC27624DGN` ×2 |
+| 外部 driver | `UCC27624DGN`（双通道，A/B 两组，每通道驱动两只并联 MOSFET） |
 | 过流链路 | `LM393DGKR` → `SN74LVC1G00DBVR` ×2 / `SN74LVC1G11DCKR` |
 | 栅极电源 | 方案 B：`UCC27624` VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容），不增加独立转换器 |
 

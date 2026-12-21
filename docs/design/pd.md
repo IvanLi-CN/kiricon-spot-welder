@@ -54,10 +54,10 @@ FUSB302B + ESP32 PD policy
 CELL1_OV_N ─┐
 CELL2_OV_N ─┼─ AND(gate 1) → CELLS_OK ─┐
                                       ├─ AND(gate 2) → CHARGE_OK ─┬─ buffer(gate 3) → TPS2553_EN（高有效）
-CHARGE_REQ ───────────────────────────┘                           └─ buffer(gate 4) → BQ_CE_DRV → 反相级 → BQ25792 CE（低有效）
+CHARGE_REQ ───────────────────────────┘                           └─ buffer(gate 4) → BQ_CE_DRV → Q_CE 反相级 → BQ25792 CE（低有效）
 ```
 
-PD 协商成功不等于允许充电。VBUS 实测（BQ25792 VBUS ADC + FUSB302B comparator）、BQ25792 配置以及单体/温度检查通过后，固件才置位 `CHARGE_REQ`；硬件再用 `CELLS_OK AND CHARGE_REQ` 生成 `CHARGE_OK`，分别经门 3/4 缓冲成 `TPS2553_EN` 和 `BQ_CE_DRV`，其中 `TPS2553_EN` 高有效，`BQ_CE_DRV` 经反相级驱动低有效 `BQ25792 CE`。`CELL1_OV_N`/`CELL2_OV_N` 不经过固件，直接参与 `CELLS_OK` 的硬件切断。FUSB302B 不得绕过现有单体过压硬件切断链路。
+PD 协商成功不等于允许充电。VBUS 实测（BQ25792 VBUS ADC + FUSB302B comparator）、BQ25792 配置以及单体/温度检查通过后，固件才置位 `CHARGE_REQ`；硬件再用 `CELLS_OK AND CHARGE_REQ` 生成 `CHARGE_OK`，分别经门 3/4 缓冲成 `TPS2553_EN` 和 `BQ_CE_DRV`，其中 `TPS2553_EN` 高有效，`BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动低有效 `BQ25792 CE`（完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2）。`CELL1_OV_N`/`CELL2_OV_N` 不经过固件，直接参与 `CELLS_OK` 的硬件切断。FUSB302B 不得绕过现有单体过压硬件切断链路。
 
 ## 5. 电压档位
 

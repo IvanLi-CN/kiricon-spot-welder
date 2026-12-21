@@ -6,7 +6,7 @@
 
 ## 决策
 
-方案 B 的主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，放电 MOSFET 栅极采用 `UCC27624DGN` ×2；`UCC27624` VDD 直接使用 `VBUS`（12 V 标称、5 V 兼容），不增加独立栅极电源转换器。快速过流主关断由位于用户交互板的 `LM393DGKR`、`UMW SN74LVC1G00DBVR` ×2 和 `SN74LVC1G11DCKR` 组成的外部硬件链路产生 `DRIVER_EN_SAFE`，经板对板送到功率板 `UCC27624` 的 `ENA/ENB`，直接关闭栅极驱动，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。方案 A 的架构边界另见 ADR 0002。
+方案 B 的主控为 `ESP32-S3FH4R2`，USB Type-C PD PHY 采用 `FUSB302B10MPX`，放电 MOSFET 栅极采用单颗 `UCC27624DGN` 的双通道输出（OUTA 驱动 Q1/Q2，OUTB 驱动 Q3/Q4）；`UCC27624` VDD 直接使用 `VBUS`（12 V 标称、5 V 兼容），不增加独立栅极电源转换器。快速过流主关断由位于用户交互板的 `LM393DGKR`、`UMW SN74LVC1G00DBVR` ×2 和 `SN74LVC1G11DCKR` 组成的外部硬件链路产生 `DRIVER_EN_SAFE`，经板对板送到功率板 `UCC27624` 的 `ENA/ENB`，直接关闭栅极驱动，不经过 ADC、CPU 或 RTOS；ESP32-S3 的 `MCPWM` 只负责正常焊接波形和二级 fault lock。方案 A 的架构边界另见 ADR 0002。
 
 ## GPIO 与调试策略
 
@@ -18,7 +18,7 @@
 | --- | --- |
 | PD PHY | `FUSB302B10MPX`，I²C `0x24` |
 | Gate supply | 无独立转换器；`UCC27624DGN` VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容） |
-| MOS driver | `UCC27624DGN` ×2，四路输出、A/B 两组控制 |
+| MOS driver | `UCC27624DGN`，双通道输出、A/B 两组控制，每通道驱动两只并联 MOSFET |
 | 过流 comparator | `LM393DGKR` |
 | Fault latch | `UMW SN74LVC1G00DBVR` ×2 |
 | Driver permit | `SN74LVC1G11DCKR` |
@@ -27,7 +27,7 @@
 
 - 关键连续采样固定在 ADC1 GPIO1；GPIO2、4–7 负责慢速模拟量（GPIO8/9 为 NC）；ADC2 不承担关键连续 DMA。
 - 外部 comparator 必须直接关闭 UCC27624 的硬件 permit；MCPWM fault 只能作为二级封锁和故障锁存。
-- UCC27624 EN 输入内部上拉，四路 EN 和 `DRIVER_EN_SAFE` 必须有外部下拉。
+- UCC27624 EN 输入内部上拉，`ENA/ENB` 两个 EN 和 `DRIVER_EN_SAFE` 必须有外部下拉。
 - PD policy engine 由 ESP32 固件实现；FUSB302B 只承担 Type-C/PD PHY 与自动协议辅助。
 - driver 在 ESP32 复位、brownout、下载和未初始化阶段必须默认关闭。
 

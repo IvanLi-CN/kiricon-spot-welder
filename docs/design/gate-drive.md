@@ -1,8 +1,8 @@
 # 栅极驱动
 
-本文描述方案 B 使用 `UCC27624DGN` ×2 的外部栅极驱动实现。方案 A 由 `CH32M030K8U7` 的 `LO0/LO1` 在 `PB8/PB10` 上输出两路分组栅极控制，每组驱动两只并联 MOSFET，不装配 `UCC27624DGN`，详见 [方案 A MCU 设计](mcu-a.md)。方案 B 的外部 comparator、故障锁存和过流 permit 位于用户交互板；方案 A 不装配这些器件，过流关断由 CH32M030 片上 `CMP2` 经内部通路触发 `TIM1` 刹车。
+本文描述方案 B 使用单颗 `UCC27624DGN` 的外部栅极驱动实现。方案 A 由 `CH32M030K8U7` 的 `LO0/LO1` 在 `PB8/PB10` 上输出两路分组栅极控制，每组驱动两只并联 MOSFET，不装配 `UCC27624DGN`，详见 [方案 A MCU 设计](mcu-a.md)。方案 B 的外部 comparator、故障锁存和过流 permit 位于用户交互板；方案 A 不装配这些器件，过流关断由 CH32M030 片上 `CMP2` 经内部通路触发 `TIM1` 刹车。
 
-放电开关为 4 只 [HYG006N04LS1TA](../selection/mosfet.md) 并联、低边配置，源极接电容组负极（功率地）。MCU 不连接 MOSFET 栅极；`UCC27624DGN` ×2 提供四路低边输出，按 A/B 两组控制；用户交互板上的 `LM393DGKR`、`SN74LVC1G00DBVR` ×2 与 `SN74LVC1G11DCKR` 生成 `DRIVER_EN_SAFE`，经板对板连接器送到功率板 `UCC27624 ENA/ENB`。
+放电开关为 4 只 [HYG006N04LS1TA](../selection/mosfet.md) 并联、低边配置，源极接电容组负极（功率地）。MCU 不连接 MOSFET 栅极；`UCC27624DGN` 提供双通道低边输出，按 A/B 两组控制，每组驱动两只并联 MOSFET；用户交互板上的 `LM393DGKR`、`SN74LVC1G00DBVR` ×2 与 `SN74LVC1G11DCKR` 生成 `DRIVER_EN_SAFE`，经板对板连接器送到功率板 `UCC27624 ENA/ENB`。
 
 ## 1. 决定驱动需求的参数
 
@@ -17,14 +17,14 @@
 
 方案 B 的 `UCC27624` VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容）；12 V 输入时 `Qg` 略高于 @10 V 表值，按规格曲线或实测复核；5 V 输入时 `Qg` 更低，但 `Rds(on)` 上升，按 @4.5 V 规格核算。
 
-每只 MOSFET 保留独立 2.2 Ω 栅极电阻、10 kΩ 栅源下拉和 18 V 栅极钳位。四只 MOSFET 不得并接到同一 driver 通道；每个 UCC27624 通道只驱动一只 MOSFET。
+每只 MOSFET 保留独立 2.2 Ω 栅极电阻、10 kΩ 栅源下拉和 18 V 栅极钳位。单颗 UCC27624 的 OUTA 和 OUTB 各驱动一组两只并联 MOSFET；两只 MOSFET 共用同一 driver 输出，但各自保留独立栅极电阻和下拉，不得把两只栅极直接短接。
 
 ## 2. 驱动架构
 
 ```text
 用户交互板：
-ESP32 GPIO39 WELD_PWM_A ───────────→ 板对板 → UCC27624 U1 INA/INB（Q1/Q2）
-ESP32 GPIO15 WELD_PWM_B ───────────→ 板对板 → UCC27624 U2 INA/INB（Q3/Q4）
+ESP32 GPIO39 WELD_PWM_A ───────────→ 板对板 → UCC27624 INA（A 组 Q1/Q2）
+ESP32 GPIO15 WELD_PWM_B ───────────→ 板对板 → UCC27624 INB（B 组 Q3/Q4）
 ESP32 GPIO40 DRIVER_EN_REQ ────────→ SN74LVC1G11DCKR
 LM393DGKR OC_GOOD ──┬───────────────→ SN74LVC1G11DCKR
                     └───────────────→ SR latch
@@ -34,37 +34,40 @@ GPIO41 FAULT_CLEAR_N ──────────────→ SR latch rese
 GPIO42 OC_FAULT_MON ───────────────→ MCPWM FAULT0
 
 功率板：
-UCC27624 OUTA/OUTB ── R_G1..R_G4 ─→ Q1..Q4_GATE
+UCC27624 OUTA ── R_G1/R_G2 ───────→ Q1_GATE / Q2_GATE
+UCC27624 OUTB ── R_G3/R_G4 ───────→ Q3_GATE / Q4_GATE
 ```
 
-`WELD_PWM_A` 驱动 U1（Q1/Q2），`WELD_PWM_B` 驱动 U2（Q3/Q4）；每组内 UCC27624 的 INA/INB 并联，因此支持 A/B 两组独立控制和四路联动控制。联动模式由同一 MCPWM 时间基准配置相同动作，独立模式分别配置两路；不得通过普通 GPIO 写电平或任务延时产生焊接脉冲。当前引脚预算仅支持 A/B 分组，四只 MOSFET 逐只独立需要再释放两个安全 GPIO，不能使用 GPIO0/3/45/46 绑带脚。
+`WELD_PWM_A` 驱动 UCC27624 OUTA（Q1/Q2），`WELD_PWM_B` 驱动 OUTB（Q3/Q4）；两组共用同一颗 UCC27624，支持 A/B 两组独立控制和四只 MOSFET 联动控制。联动模式由同一 MCPWM 时间基准配置相同动作，独立模式分别配置两路；不得通过普通 GPIO 写电平或任务延时产生焊接脉冲。当前驱动架构只有 A/B 两组输出，四只 MOSFET 逐只独立需要额外驱动器与安全 GPIO，不能使用 GPIO0/3/45/46 绑带脚。
 
-`DRIVER_EN_SAFE` 只有在请求有效、comparator 正常且 fault latch 已清除时才为高，并在用户交互板生成后经板对板连接器送到功率板。UCC27624 的 ENA/ENB 内部约 200 kΩ 上拉，四路各加 10 kΩ 外部下拉，避免用户交互板无电、未连接、复位、下载或高阻时默认导通。任何 MCU 未初始化状态都必须是关闭态。
+`DRIVER_EN_SAFE` 只有在请求有效、comparator 正常且 fault latch 已清除时才为高，并在用户交互板生成后经板对板连接器送到功率板。UCC27624 的 ENA/ENB 内部约 200 kΩ 上拉，两个 EN 引脚各加 10 kΩ 外部下拉，避免用户交互板无电、未连接、复位、下载或高阻时默认导通。任何 MCU 未初始化状态都必须是关闭态。
 
 ## 3. UCC27624 选型与连接
 
 | 项 | 值 |
 | --- | --- |
-| 器件 | `UCC27624DGN` ×2 |
+| 器件 | `UCC27624DGN` |
 | 封装 | VSSOP-8 PowerPAD |
 | VDD | 直接使用 `VBUS`：12 V 标称，5 V 必须能工作；`Vgs = VBUS` |
-| 输出 | 5 A typ source/sink peak，四路输出（A/B 两组控制） |
+| 输出 | 5 A typ source/sink peak，双通道输出（A/B 两组控制，每通道驱动两只并联 MOSFET） |
 | 输入 | TTL-compatible，3.3 V GPIO 可驱动 |
 | EN | 每路独立、active-high，内部约 200 kΩ 上拉 |
 | UVLO | 低于 UVLO 时输出由内部下拉保持低 |
 | 典型传播延迟 | 17 ns |
 
-| 信号 | U1/U2 引脚 | 说明 |
+单颗 U1 的 OUTA 驱动 Q1/Q2（A 组），OUTB 驱动 Q3/Q4（B 组）；下表列出每个信号在 UCC27624 上的引脚。
+
+| 信号 | UCC27624 引脚 | 说明 |
 | --- | --- | --- |
 | `VBUS` | pin 6 VDD | 方案 B 栅极驱动电源直接取 VBUS；12 V 标称 / 5 V 兼容 |
-| `DRIVER_EN_SAFE` | pin 1 ENA、pin 8 ENB | 两颗四路共用，active-high |
-| `WELD_PWM_A` | U1 pin 2 INA、pin 4 INB | ESP32 GPIO39，驱动 Q1/Q2；UCC 输入外接 10 kΩ 下拉 |
-| `WELD_PWM_B` | U2 pin 2 INA、pin 4 INB | ESP32 GPIO15，驱动 Q3/Q4；UCC 输入外接 10 kΩ 下拉 |
-| `Qx_GATE` | pin 7 OUTA、pin 5 OUTB | 每路独立 Rg 后到一只 HYG006 |
+| `DRIVER_EN_SAFE` | pin 1 ENA、pin 8 ENB | 两个 EN 共用，active-high |
+| `WELD_PWM_A` | pin 2 INA | ESP32 GPIO39，驱动 OUTA→Q1/Q2；UCC 输入外接 10 kΩ 下拉 |
+| `WELD_PWM_B` | pin 4 INB | ESP32 GPIO15，驱动 OUTB→Q3/Q4；UCC 输入外接 10 kΩ 下拉 |
+| `Qx_GATE` | pin 7 OUTA、pin 5 OUTB | OUTA 经 R_G1/R_G2 分别到 Q1/Q2；OUTB 经 R_G3/R_G4 分别到 Q3/Q4；每路独立 Rg 后到一只 HYG006 |
 | GND | pin 3 | driver 功率地，Kelvin 回流 |
 | PowerPAD | 底部 | 按 TI layout 连接大面积 GND |
 
-每颗 UCC27624 的 VDD 就近放置 10 µF + 100 nF 去耦，PowerPAD 按 TI layout 连接大面积地；VBUS 入口按 5 V 栅极充电瞬态实测补充 bulk。`UCC27624 VDD` 不从 ESP32 3V3、GPIO 或焊接储能母排取电。
+UCC27624 的 VDD 就近放置 10 µF + 100 nF 去耦，PowerPAD 按 TI layout 连接大面积地；VBUS 入口按 5 V 栅极充电瞬态实测补充 bulk。`UCC27624 VDD` 不从 ESP32 3V3、GPIO 或焊接储能母排取电。
 
 ## 4. 原理图连接拓扑
 
@@ -79,10 +82,10 @@ UCC27624 OUTA/OUTB ── R_G1..R_G4 ─→ Q1..Q4_GATE
                                                           │
 电容组负极 / PACK_N ── GND_PWR ── Q1..Q4 Pin 4–8（功率源极）
 
-UCC27624 U1/U2 OUTA/OUTB ──┬─ R_G1 2.2 Ω ── Q1_GATE ── Q1 Pin 1/G
-                             ├─ R_G2 2.2 Ω ── Q2_GATE ── Q2 Pin 1/G
-                             ├─ R_G3 2.2 Ω ── Q3_GATE ── Q3 Pin 1/G
-                             └─ R_G4 2.2 Ω ── Q4_GATE ── Q4 Pin 1/G
+UCC27624 OUTA ──┬─ R_G1 2.2 Ω ── Q1_GATE ── Q1 Pin 1/G
+                └─ R_G2 2.2 Ω ── Q2_GATE ── Q2 Pin 1/G
+UCC27624 OUTB ──┬─ R_G3 2.2 Ω ── Q3_GATE ── Q3 Pin 1/G
+                └─ R_G4 2.2 Ω ── Q4_GATE ── Q4 Pin 1/G
 
 Qx_GATE ── R_GPDx 10 kΩ ── Qx_KS ── Qx Pin 2–3（Kelvin 源极）
 Qx_GATE ── ZD_Gx 18 V ──── Qx_KS    （ZD_Gx 阴极接 Qx_GATE，阳极接 Qx_KS）
@@ -111,17 +114,17 @@ HALL_ISENSE → 100 kΩ/100 kΩ → HALL_OC → LM393DGKR A −IN；HALL_ISENSE 
 
 ## 5. 栅极负载与驱动能力
 
-4 只 MOSFET 的总栅极电荷约 $4×230\text{ nC}=920\text{ nC}$，但每颗 UCC27624 通道只驱动一只 MOSFET，因此单通道负载约 230 nC。理论平均栅极电流取决于重复率；峰值上升/下降时间由 `Qg`、driver 输出阻抗、2.2 Ω 外部电阻、内部 3.2 Ω 栅阻、走线电感和 Miller 平台共同决定。
+4 只 MOSFET 的总栅极电荷约 $4×230\text{ nC}=920\text{ nC}$；单颗 UCC27624 的每个通道驱动两只并联 MOSFET，因此单通道负载约 $2×230\text{ nC}=460\text{ nC}$。理论平均栅极电流取决于重复率；峰值上升/下降时间由 `Qg`、driver 输出阻抗、2.2 Ω 外部电阻、内部 3.2 Ω 栅阻、走线电感和 Miller 平台共同决定。
 
 $$\tau=(R_g+R_{ext})\cdot C_{iss}=(3.2+2.2)\ \Omega\times15.4\ \text{nF}=83\ \text{ns}$$
 
-这个 RC 数值只说明 MOSFET 输入电容不会成为主要瓶颈；实际栅极波形、Miller 平台和四管均流必须首板实测。5 A 峰值能力远高于单只 MOSFET 的短脉冲需求，但不能用典型传播延迟替代布局和尖峰验证。
+这个 RC 是单只栅极支路的数值；同一输出驱动两只时，driver 需同时给两只栅极充电，峰值电流和实际上升时间按 460 nC 与 driver 输出能力实测。实际栅极波形、Miller 平台和四管均流必须首板实测。5 A 峰值能力远高于每组两只 MOSFET 的短脉冲需求，但不能用典型传播延迟替代布局和尖峰验证。
 
 ## 6. 外部安全许可与主过流关断
 
-`DRIVER_EN_SAFE` 由用户交互板上的独立过流保护链路产生，经板对板连接器接 UCC27624 U1/U2 的 `ENA/ENB`。完整拓扑、`OC_GOOD` / `OC_LATCH_OK` 定义、锁存真值表、清除条件和许可逻辑见 [过流保护设计](overcurrent-protection.md)；本节不再重复。
+`DRIVER_EN_SAFE` 由用户交互板上的独立过流保护链路产生，经板对板连接器接 UCC27624 的 `ENA/ENB`。完整拓扑、`OC_GOOD` / `OC_LATCH_OK` 定义、锁存真值表、清除条件和许可逻辑见 [过流保护设计](overcurrent-protection.md)；本节不再重复。
 
-UCC27624 的四个 `ENx` 各放置 10 kΩ 外部下拉，保证用户交互板无电、未连接或高阻时关闭。保护链路位于用户交互板，主关断经过板对板连接器，但不经过 ADC、I²C、CPU 或 FreeRTOS；功率板不再放置 comparator、fault latch 或 permit。器件选型依据见 [过流比较器与故障锁存选型](../selection/overcurrent.md)；PCB 放置见 [PCB 布局](pcb-layout.md)。
+UCC27624 的 `ENA/ENB` 各放置 10 kΩ 外部下拉，保证用户交互板无电、未连接或高阻时关闭。保护链路位于用户交互板，主关断经过板对板连接器，但不经过 ADC、I²C、CPU 或 FreeRTOS；功率板不再放置 comparator、fault latch 或 permit。器件选型依据见 [过流比较器与故障锁存选型](../selection/overcurrent.md)；PCB 放置见 [PCB 布局](pcb-layout.md)。
 
 ## 7. 关断瞬态与续流
 
@@ -177,7 +180,7 @@ $$I_{test}=\sqrt{\frac{2E_{AS}}{L}}=\sqrt{\frac{2\times2.3}{1\ \text{mH}}}=68\ \
 
 ## 8. 卡死脉冲与默认安全态
 
-正常焊接只能由 GPIO39/GPIO15 的 MCPWM 硬件 timer/operator/event 产生 `WELD_PWM_A/B`，禁止直接写 GPIO 拉高形成焊接脉冲。联动模式两路使用同一 MCPWM 时间基准并配置相同动作，独立模式可分别配置；MCPWM one-shot/事件结束负责正常脉宽，外部 `DRIVER_EN_SAFE`、UCC27624 UVLO、四路 EN 下拉和 fault latch 负责硬件许可。
+正常焊接只能由 GPIO39/GPIO15 的 MCPWM 硬件 timer/operator/event 产生 `WELD_PWM_A/B`，禁止直接写 GPIO 拉高形成焊接脉冲。联动模式两路使用同一 MCPWM 时间基准并配置相同动作，独立模式可分别配置；MCPWM one-shot/事件结束负责正常脉宽，外部 `DRIVER_EN_SAFE`、UCC27624 UVLO、ENA/ENB 下拉和 fault latch 负责硬件许可。
 
 覆盖的故障状态包括：
 
@@ -195,7 +198,7 @@ ESP32 看门狗只作为监督和恢复机制，不能代替 MCPWM one-shot 或�
 
 | 要求 | 原因 |
 | --- | --- |
-| driver 距对应 MOSFET 栅极尽量短，四路回路对称 | 降低栅极环路电感并改善均流 |
+| driver 距对应 MOSFET 栅极尽量短，A/B 两组回路对称，组内两只栅极支路对称 | 降低栅极环路电感并改善均流 |
 | 每只 MOSFET 独立 2.2 Ω、10 kΩ 和 18 V 钳位 | 抑制并联管间高频振荡并保护 VGS |
 | Kelvin 源极 | 栅极回流与功率回路分离，避免大电流压差叠加 |
 | driver VDD 去耦紧贴引脚，PowerPAD 接大面积 GND | 降低峰值供电阻抗 |
@@ -209,8 +212,8 @@ ESP32 看门狗只作为监督和恢复机制，不能代替 MCPWM one-shot 或�
 | 项 | 方法 | 判据 |
 | --- | --- | --- |
 | 逻辑门限 | 3.3 V/温度范围测试 | IN/EN 满足 UCC27624 VIH/VIL |
-| 默认关闭 | 用户交互板无电/未连接、ESP32 复位/下载/brownout | 四路 gate 低，`DRIVER_EN_SAFE=0` |
-| 栅极波形 | 差分探头测 Q1–Q4 VGS | 无超过 ±20 V 振铃，四路一致 |
+| 默认关闭 | 用户交互板无电/未连接、ESP32 复位/下载/brownout | 四只 MOSFET 栅极低，`DRIVER_EN_SAFE=0` |
+| 栅极波形 | 差分探头测 Q1–Q4 VGS | 无超过 ±20 V 振铃，四只 MOSFET 栅极一致 |
 | 关断电压尖峰 | 示波器测 VDS | 峰值 <15 V，有续流管时目标约 7.5 V |
 | 过流关断 | 注入 comparator 阶跃 | ENA/ENB 低，gate 关闭，不依赖 CPU |
 | 总关断时间 | 同屏测 comparator、OC_LATCH、EN、gate、VDS | 得到最坏时间并满足 MOSFET SOA |

@@ -27,7 +27,7 @@
 
 GPIO17/18 通过共用 I²C 管理 BQ25792 和 FUSB302B，GPIO13 接 FUSB302B `INT_N`。PD policy engine 负责读取能力、选择 PDO、处理 Accept/Reject/Wait/PS_RDY、detach、超时和 Hard Reset；通过 I²C 读取 BQ25792 VBUS ADC（并用 FUSB302B VBUS comparator 交叉确认）正常后才允许配置充电。
 
-GPIO14 产生单一 `CHARGE_REQ` 请求，经 74LVC08 与 `CELLS_OK` 相与形成 `CHARGE_OK`，再由两个缓冲输出分别驱动 TPS2553 EN 和 BQ25792 CE 接口级（CE 低有效，需反相）；GPIO15 用作 `WELD_PWM_B`。任意单体报警、复位或逻辑电源失电状态都必须关闭充电。
+GPIO14 产生单一 `CHARGE_REQ` 请求，经 74LVC08 与 `CELLS_OK` 相与形成 `CHARGE_OK`，再由两个缓冲输出分别驱动 TPS2553 EN 和 `BQ_CE_DRV`；`BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动低有效 BQ25792 CE，完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2；GPIO15 用作 `WELD_PWM_B`。任意单体报警、复位或逻辑电源失电状态都必须关闭充电。
 
 ## 4. 过流与驱动边界
 

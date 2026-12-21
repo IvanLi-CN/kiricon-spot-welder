@@ -57,7 +57,7 @@
 | VBUS 确认 | BQ25792 VBUS ADC（寄存器 0x35 / REG35_VBUS_ADC，1 mV/LSB）+ FUSB302B VBUS comparator | 请求档位后核对实际 VBUS；验证 CE=0/未充电时 ADC 可读 | 防止错误充电档 |
 | I²C/INT 恢复 | GPIO17/18 共用 BQ25792，FUSB `INT_N` 开漏上拉 | bus stuck、FIFO overflow、延迟中断注入 | 协议可恢复性 |
 | 单体报警转换 | BW6103 LED→PC817C-S ×2（C1/C2 各一颗），输出 GPIO11/12 | 分别触发 C1/C2，测极性和掉电状态 | 硬件停充与故障身份 |
-| CE 默认偏置 | `BQ_CE_DRV` 经反相接口级后仍需按 BQ25792 CE 规格核定 | 上电、掉电、报警、3V3 brownout | 默认禁止充电 |
+| CE 反相级实测 | Q_CE（NX7002BKWX）拓扑已锁定在 [balancing-and-ovp.md](../design/balancing-and-ovp.md) §1.2；Q_CE 漏源压降、REGN 上拉和 3V3/VBUS 上下电顺序需首板实测 | 上电、掉电、报警、3V3 brownout | CE 默认高、不充电 |
 | 均衡电流 | 16 Ω / 2 W ×1–4 每节 | 以分流器测量 | 单体平衡与热 |
 
 ## 5. 显示与人机界面

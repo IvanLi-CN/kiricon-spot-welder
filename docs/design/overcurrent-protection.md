@@ -125,7 +125,7 @@ DRIVER_EN_SAFE = DRIVER_EN_REQ AND OC_GOOD AND OC_LATCH_OK
 
 `OC_GOOD` 只表示当前瞬时没有过流且 Hall 通道有效，`OC_LATCH_OK` 只表示历史上没有未清除的过流故障；两者都不表示固件当前请求焊接。不能把 `OC_LATCH_OK` 单独接到 `ENA/ENB`：上电时交叉 NAND 可能停在任一稳定态；清除脉冲会自动恢复驱动许可；固件未初始化、处于 SAFE 或 PWM 尚未配置时，锁存器仍可能输出高电平。`DRIVER_EN_REQ` 因此必须是独立的、默认低的显式请求。
 
-`DRIVER_EN_SAFE` 在用户交互板生成后，经板对板连接器送到功率板，同时连接 `UCC27624` U1/U2 的 `ENA/ENB`；四个 EN 引脚各放置 `10 kΩ` 外部下拉到 UCC27624 的本地地 `GND_KELVIN`，保证用户交互板无电、未连接或高阻时关闭。GPIO40 只是本地请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、状态机确认安全后才输出低脉冲清除锁存；清除后读取 GPIO42，若仍为低不得重试。GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
+`DRIVER_EN_SAFE` 在用户交互板生成后，经板对板连接器送到功率板，同时连接 `UCC27624` 的 `ENA/ENB`；两个 EN 引脚各放置 `10 kΩ` 外部下拉到 UCC27624 的本地地 `GND_KELVIN`，保证用户交互板无电、未连接或高阻时关闭。GPIO40 只是本地请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、状态机确认安全后才输出低脉冲清除锁存；清除后读取 GPIO42，若仍为低不得重试。GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
 
 板对板连接器只保留 `DRIVER_EN_SAFE` 这一条保护许可跨板；`DRIVER_EN_REQ`、`FAULT_CLEAR_N`、`OC_FAULT_MON`、`OC_GOOD`、`OC_LATCH_OK` 均在用户交互板本地。功率板不再放置 `LM393DGKR`、`SN74LVC1G00DBVR`、`SN74LVC1G11DCKR` 或 `OC_REF`。
 
@@ -141,7 +141,7 @@ H1_OUT/H2_OUT → 1.00 kΩ/1.00 kΩ 平均 → HALL_ISENSE → 100 kΩ/100 kΩ �
 
 同时验证：
 
-- 用户交互板未上电、未连接或复位时，功率板 `UCC27624` 四路 EN 由 10 kΩ 下拉保持关闭；
+- 用户交互板未上电、未连接或复位时，功率板 `UCC27624` 的 ENA/ENB 由 10 kΩ 下拉保持关闭；
 - 夹具未连接、HALL 线束整体开路、单颗传感器输出低电平、`HALL_OC < HALL_LOW_REF` 时，`OC_GOOD=0` 且 `DRIVER_EN_SAFE=0`；单颗传感器开路若不能拉低 `HALL_OC`，需专项评估并决定是否增加每颗输出监测；
 - `HALL_ISENSE` 在 0 A、900 A、1400 A、2000 A、2210 A 下的输出、`HALL_OC`、`HALL_LOW_REF` 和 `OC_REF` 动作点；
 - `RV_OC` 校准后的最坏情况动作窗口，以及 `DRV5055A4` 传播延迟（典型 10 µs、带宽 20 kHz）和 `LM393DGKR`（约 1.3 µs）叠加后的总关断时间；

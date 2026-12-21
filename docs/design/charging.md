@@ -55,7 +55,7 @@ VBUS ──── BQ25792 ────┬──── BAT（电容组 825 F）
 SYS  ──── TPS2553 ×3 ─┘
 ```
 
-三只 TPS2553DRVR 并联，各自的 IN 接 SYS、OUT 接 BAT，EN 由 `CHARGE_OK` 硬件许可逻辑经 74LVC08APW 缓冲控制；MCU 的单一 `CHARGE_REQ` 只是请求，不能绕过单体报警禁止信号。主充电器 BQ25792 CE（低有效）同样由 `CHARGE_OK` 经反相接口级控制，详见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.1。
+三只 TPS2553DRVR 并联，各自的 IN 接 SYS、OUT 接 BAT，EN 由 `CHARGE_OK` 硬件许可逻辑经 74LVC08APW 缓冲控制；MCU 的单一 `CHARGE_REQ` 只是请求，不能绕过单体报警禁止信号。主充电器 BQ25792 CE（低有效）由 `CHARGE_OK → 74LVC08APW 第 4 门 → BQ_CE_DRV → Q_CE（NX7002BKWX）反相级 → BQ25792 CE` 控制，完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2。
 
 ## 4. SYS 电压
 

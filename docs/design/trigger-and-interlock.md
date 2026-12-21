@@ -281,7 +281,7 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 
 ### 7.2 卡死脉冲
 
-正常焊接只能由 GPIO39/GPIO15 的 MCPWM timer/operator/event 产生 `WELD_PWM_A/B`，禁止直接写 GPIO 拉高形成焊接脉冲。联动模式两路使用同一 MCPWM 时间基准并配置相同动作，独立模式可分别配置；MCPWM one-shot/事件结束负责正常脉宽，`DRIVER_EN_SAFE`、UCC27624 UVLO、四路 EN 下拉和外部 fault latch 提供独立的硬件关闭条件。
+正常焊接只能由 GPIO39/GPIO15 的 MCPWM timer/operator/event 产生 `WELD_PWM_A/B`，禁止直接写 GPIO 拉高形成焊接脉冲。联动模式两路使用同一 MCPWM 时间基准并配置相同动作，独立模式可分别配置；MCPWM one-shot/事件结束负责正常脉宽，`DRIVER_EN_SAFE`、UCC27624 UVLO、ENA/ENB 下拉和外部 fault latch 提供独立的硬件关闭条件。
 
 | 层 | 机制 | 覆盖 |
 | --- | --- | --- |

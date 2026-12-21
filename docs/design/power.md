@@ -43,7 +43,7 @@ flowchart TB
 | `VBUS` | 12 V 标称；PD 5/9/12 V；非 PD 12 V | USB-C / 12 V 输入 | BQ25792、PD/控制上游、方案 B 栅极驱动 VDD | 焊接电流不经此轨；5 V 输入必须能工作 |
 | `SYS` | 2.5–6.04 V | BQ25792 | TPS2553 ×3 | `VSYSMIN=2500 mV`（不低于预充阈值的合法最小值）；SYS 最低 2.5 V，高于 2.5 V 后跟随 VBAT |
 | `3V3` | 3.3 V / 3 A | `TPS62933DRLR`（VBUS 输入） | 控制板 MCU、显示、PD/模拟前端、逻辑 | 由 VBUS 降压；所有装配共用 `TPS62933DRLR` |
-| `VBUS`（方案 B 栅极驱动）/ `VDD8` | 方案 B：VBUS 5/9/12 V（12 V 标称，5 V 兼容）；方案 A/C：CH32M030 内部 LDO 5/8 V | 方案 B：VBUS 直供 UCC27624DGN ×2；方案 A/C：`VHV → VDD8` 内部 LDO | 方案 B：UCC27624DGN ×2；方案 A/C：CH32M030 LO0/LO1 | 方案 B 不增加独立栅极电源转换器；与 3V3 分开供电和回流 |
+| `VBUS`（方案 B 栅极驱动）/ `VDD8` | 方案 B：VBUS 5/9/12 V（12 V 标称，5 V 兼容）；方案 A/C：CH32M030 内部 LDO 5/8 V | 方案 B：VBUS 直供 UCC27624DGN；方案 A/C：`VHV → VDD8` 内部 LDO | 方案 B：UCC27624DGN；方案 A/C：CH32M030 LO0/LO1 | 方案 B 不增加独立栅极电源转换器；与 3V3 分开供电和回流 |
 | `BAT` | 5.9 V 工作点 | BQ25792 + TPS2553 ×3 | 4 只放电 MOSFET、均衡与过压保护 | 主储能回路 |
 | `PACK_P/PACK_N` | 约 5.9 V | 2S 超级电容组 | 焊笔、MOSFET、续流二极管 | 不给控制电源供电 |
 
@@ -108,7 +108,7 @@ Wi-Fi 射频回流、ADC 模拟回流、FUSB CC/I²C 和 gate driver 回流不�
 
 ## 5. 栅极驱动电源：方案 B 直接使用 VBUS
 
-方案 B 不增加独立栅极电源转换器。两颗 `UCC27624DGN` 的 VDD（pin 6）直接连接 VBUS，栅极驱动电压 `Vgs = VBUS`：
+方案 B 不增加独立栅极电源转换器。单颗 `UCC27624DGN` 的 VDD（pin 6）直接连接 VBUS，栅极驱动电压 `Vgs = VBUS`：
 
 - 12 V 标称输入：`Vgs = 12 V`，在 HYG006 的 ±20 V 栅极耐压和 18 V 栅极钳位范围内；UCC27624 VDD 12 V 在 4.5–26 V 工作范围内。
 - 5 V 输入：`Vgs = 5 V`，UCC27624 VDD 仍高于 4.5 V 工作下限；MOSFET 使用数据手册 @4.5 V 的 `Rds(on)` 规格（0.61 mΩ typ / 0.75 mΩ max），比 12 V 时高，但满足“5 V 下能工作”的要求。
@@ -117,8 +117,8 @@ Wi-Fi 射频回流、ADC 模拟回流、FUSB CC/I²C 和 gate driver 回流不�
 | 项 | 当前值/要求 |
 | --- | --- |
 | VDD | VBUS，12 V 标称；5 V 必须能工作 |
-| 负载 | 2× UCC27624DGN、四只 HYG006 栅极动态充放电 |
-| 去耦 | 每颗 UCC27624 VDD 就近 10 µF + 100 nF；VBUS 入口 bulk 按 5 V 瞬态实测补充 |
+| 负载 | 1× UCC27624DGN（双通道，各驱动两只 HYG006 栅极动态充放电） |
+| 去耦 | UCC27624 VDD 就近 10 µF + 100 nF；VBUS 入口 bulk 按 5 V 瞬态实测补充 |
 | 栅极钳位 | 每只 MOSFET 保留 18 V 栅极钳位；12 V 输入时验证栅极振铃不超过 ±20 V |
 | 5 V 余量 | 5 V 输入时 UCC27624 VDD 在栅极充电脉冲下不得低于 4.5 V；不足时增加本地 bulk 或限制重复率，不增加升压 |
 | 保护 | VBUS 保险、反灌/OVP 和 BQ25792 电源路径控制；UCC27624 内部 UVLO 在 VDD 不足时保持输出低 |
@@ -151,16 +151,16 @@ BQ25792 上电后的 2S 默认值可能高于本项目 6.0 V 工作点，因此�
 | 3 | ESP32 通过 I²C 写 `VREG=6.0 V`、`VBAT_LOWV=15%`、`VSYSMIN=2500 mV` 和定时器策略 |
 | 4 | 回读关键寄存器，与写入值不一致则停在安全态，绝不执行下一步 |
 | 5 | 确认 VBUS、`CELLS_OK`、充电器状态和单体报警均正常 |
-| 6 | 置位 GPIO14 `CHARGE_REQ`，经 74LVC08 形成 `CHARGE_OK`，同时驱动 BQ25792 CE 接口级和 TPS2553 EN |
+| 6 | 置位 GPIO14 `CHARGE_REQ`，经 74LVC08 形成 `CHARGE_OK`，同时驱动 `BQ_CE_DRV → Q_CE 反相级 → BQ25792 CE` 和 TPS2553 EN |
 | 7 | 电容组达到 5.9 V 且总压/温度/故障检查通过，才允许焊接 |
 
 拔掉 USB 时 VBUS、FUSB302B 和控制电源失效，GPIO14 由外部下拉撤销请求；充电许可逻辑、TPS2553 和 BQ25792 CE 默认关闭。焊接储能电容仍可能带电，但它不应反向给控制板或 driver 供电。
 
 ## 7. 充电与均衡接口
 
-BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保持各自职责，细节见 [charging.md](charging.md) 和 [balancing-and-ovp.md](balancing-and-ovp.md)。`CELL1_OV_N`、`CELL2_OV_N` 由 74LVC08 第一门形成 `CELLS_OK`，与 `CHARGE_REQ`（方案 B GPIO14；方案 A/C PA13）在第二门相与形成 `CHARGE_OK`；第 3、4 门分别缓冲驱动 TPS2553 EN 和 BQ25792 CE 接口级。MCU 只发一个 `CHARGE_REQ` 请求，不能绕过硬件停充。
+BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保持各自职责，细节见 [charging.md](charging.md) 和 [balancing-and-ovp.md](balancing-and-ovp.md)。`CELL1_OV_N`、`CELL2_OV_N` 由 74LVC08 第一门形成 `CELLS_OK`，与 `CHARGE_REQ`（方案 B GPIO14；方案 A/C PA13）在第二门相与形成 `CHARGE_OK`；第 3 门直接缓冲驱动 TPS2553 EN，第 4 门输出 `BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动 BQ25792 CE，完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2。MCU 只发一个 `CHARGE_REQ` 请求，不能绕过硬件停充。
 
-均衡电流、单体报警输出和 CE 最终偏置仍须按器件数据手册逐节点核算。控制电源与单体本地参考之间的转换不能通过 MCU 软件代替。
+均衡电流、单体报警输出和 CE 反相级实际电平仍须按首板实测验证；CE 反相级的完整拓扑和默认状态见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2。控制电源与单体本地参考之间的转换不能通过 MCU 软件代替。
 
 ## 8. 焊接瞬间
 
