@@ -6,7 +6,8 @@
 
 ```mermaid
 flowchart LR
-  IN["USB PD 5-12V"] --> CHG["BQ25792<br/>升降压充电"]
+  IN_USB["USB-C PD 5-12V"] --> CHG["BQ25792<br/>升降压充电"]
+  IN_12V["非 PD 12V/5V 直接输入"] --> CHG
   CHG --> CAP["2S 825 F<br/>5.9 V"]
   CAP --> OVP["BW6103 ×2<br/>过压保护"]
   CAP --> BAL["16 Ω 阵列<br/>均衡"]
@@ -19,7 +20,7 @@ flowchart LR
   DRV --> SW
   MCU -->|I²C| CHG
   MCU -->|I²C + INT_N| PD["FUSB302B<br/>PD PHY"]
-  PD --> IN
+  PD --> IN_USB
   SW --> PEN["焊笔 60 cm / 25 mm²"]
   PEN --> WORK["镍带 / 复合带"]
   OVP -->|CE 切断| CHG
@@ -63,7 +64,7 @@ flowchart LR
 | 电极接触（2 处） | 0.5–1.0 mΩ | 手持或弹簧压紧，接触面干净 |
 | 焊点体电阻 | 由材料与电极形状决定 | — |
 
-上表按外部 driver 输出 `Vgs = 10 V` 规格点计。方案 B 的 `UCC27624` VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容）：12 V 输入按 @10 V 规格保守计算，5 V 输入时按 @4.5 V 规格重新核算 `Rds(on)`、回路电阻和短路电流。详见 [power.md](power.md) 与 [gate-drive.md](gate-drive.md)。
+上表按 `Vgs = 10 V` 规格点计。方案 B 的 `UCC27624` VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容）：12 V 输入按 @10 V 规格保守计算，5 V 输入时按 @4.5 V 规格重新核算 `Rds(on)`、回路电阻和短路电流；方案 A/C 的 CH32M030 内部 `VDD8` 约 8 V，需按 8 V 或 @4.5 V 规格重新核算。详见 [power.md](power.md) 与 [gate-drive.md](gate-drive.md)。
 
 追求低回路电阻的理由是**能量效率**，不是凑电流：焊点分到的能量比例为 $R_{\text{焊点}}/(R_{\text{环路}} + R_{\text{焊点}})$。环路 2.67 mΩ 时约 45%，环路 5 mΩ 时降到 29%，环路 10 mΩ 时只剩 17%。
 

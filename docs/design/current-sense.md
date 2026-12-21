@@ -25,7 +25,7 @@ DRV5055A4 ×2 ── H1_OUT/H2_OUT ── 用户交互板 1.00 kΩ/1.00 kΩ 平�
                                                         ├── 0 Ω/DNI → ESP32 GPIO1/ADC1_CH0（备选测量）
                                                         └── 100 kΩ/100 kΩ → HALL_OC → LM393DGKR A −IN
 用户交互板本地保护：
-3V3 ── (392 Ω + RV_OC 100 Ω)/(1.00 kΩ + 392 Ω + RV_OC 100 Ω) → OC_REF → LM393DGKR A +IN
+3V3 ── 1.00 kΩ 上臂 / (392 Ω + RV_OC 100 Ω trim；标称 50 Ω → 442 Ω) → OC_REF → LM393DGKR A +IN
 3V3 ── 8.45 kΩ/1.50 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
 LM393DGKR A/B 输出并接 + 10 kΩ 上拉 → OC_GOOD ──┬── SN74LVC1G11DCKR ── DRIVER_EN_SAFE ── 板对板 ── 功率板 UCC27624 EN
                                    └── SN74LVC1G00DBVR ×2 SR latch ── OC_FAULT_MON ── ESP32 GPIO42/MCPWM FAULT0
@@ -51,7 +51,7 @@ INA240 属于功率板主测量链；DRV5055A4 夹具不在功率板，其 `H1_O
 DRV5055A4 H1/H2 → H1_OUT/H2_OUT → 用户交互板 1.00 kΩ/1.00 kΩ 平均 → HALL_ISENSE
        ├── 0 Ω/DNI → 用户交互板 ESP32 GPIO1/ADC1_CH0（备选测量，默认不装配）
        └── 100 kΩ/100 kΩ → HALL_OC → LM393DGKR A −IN（用户交互板）
-3V3 ── (392 Ω + RV_OC 100 Ω)/(1.00 kΩ + 392 Ω + RV_OC 100 Ω) → OC_REF → LM393DGKR A +IN
+3V3 ── 1.00 kΩ 上臂 / (392 Ω + RV_OC 100 Ω trim；标称 50 Ω → 442 Ω) → OC_REF → LM393DGKR A +IN
 3V3 ── 8.45 kΩ/1.50 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
 LM393DGKR A/B 输出并接 + 10 kΩ 上拉 → OC_GOOD ──┬── SN74LVC1G11DCKR ── DRIVER_EN_SAFE ── 板对板 ── 功率板 UCC27624 EN
                                    └── SN74LVC1G00DBVR ×2 SR latch ── OC_FAULT_MON → ESP32 GPIO42/MCPWM FAULT0
@@ -149,7 +149,7 @@ $I=\frac{V_{DS}}{R_{DS(on)}}$
 
 | 引脚 | 名称 | 连接 |
 | ---: | --- | --- |
-| 1 | NC | 可接 `AGND` 或悬空（本设计接 `AGND`） |
+| 1 | NC | 接 `AGND`（Reserved/NC 按数据手册接地，不悬空） |
 | 2 | IN+ | 接 `RDP/RDN` 分压中点，来自 `WELD_DRAIN` Kelvin |
 | 3 | IN− | 接 `RSP/RSN` 分压中点，来自 MOSFET 源极 Kelvin / `GND_PWR` |
 | 4 | GND | 接 `AGND` |
@@ -177,7 +177,8 @@ MOSFET source Kelvin ── RSP 1.00 kΩ ──┬── INA240 IN−
                                        │
 AGND ─────────────────────────────────┘
 
-INA240 OUT ── ISENSE_AMP → 板对板 → ESP32 GPIO1/ADC1_CH0
+INA240 OUT ── ISENSE_AMP ──┬── 方案 B：板对板 → ESP32 GPIO1/ADC1_CH0
+                            └── 方案 A/C：本板 → CH32 PA8/ADC_IN7
 ```
 
 两路满足 `RDP = RSP`、`RDN = RSN`，且每路 `Rtop = Rbottom`，因此：

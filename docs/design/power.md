@@ -49,7 +49,7 @@ flowchart TB
 
 ## 3. SYS 与储能电容组
 
-BQ25792 是 USB 输入到 2S 超级电容的升降压充电器；`SYS` 供给 TPS2553 ×3 辅助通路，3V3 控制 buck 直接由 VBUS 供电，方案 A/C 的 `VDD8` 由 CH32M030 从 `VHV` 内部 LDO 生成。电容组经主充电路径与 TPS2553 ×3 辅助路径达到 5.9 V 工作点。`VREG`、`VBAT_LOWV`、`VSYSMIN` 和充电定时器必须由 MCU 在允许充电前写入并回读确认；`VSYSMIN=2500 mV`，规则是不低于预充阈值并取最小合法值。
+BQ25792 是 VBUS 输入（USB-C 或非 PD 12 V）到 2S 超级电容的升降压充电器；`SYS` 供给 TPS2553 ×3 辅助通路，3V3 控制 buck 直接由 VBUS 供电，方案 A/C 的 `VDD8` 由 CH32M030 从 `VHV` 内部 LDO 生成。电容组经主充电路径与 TPS2553 ×3 辅助路径达到 5.9 V 工作点。`VREG`、`VBAT_LOWV`、`VSYSMIN` 和充电定时器必须由 MCU 在允许充电前写入并回读确认；`VSYSMIN=2500 mV`，规则是不低于预充阈值并取最小合法值。
 
 电容组按 2S、约 825 F、5.9 V 工作点计算，焊接主回路预算仍为：
 
@@ -140,13 +140,13 @@ PD 适配器流程必须满足：
 5. VBUS、BQ25792、`CELLS_OK` 和硬件许可均正常后才允许充电；
 6. detach、Hard Reset、VBUS 异常、I²C 故障或 brownout 时撤销 GPIO14 `CHARGE_REQ`。
 
-非 PD 12 V 输入跳过 PDO 请求步骤：FUSB302B 只检测 attach，ESP32 通过 BQ25792 VBUS ADC（并用 FUSB302B VBUS comparator 交叉确认）实测 VBUS 为 12 V 或 5 V 后，从第 5 步继续。
+非 PD 12 V 直接输入跳过 PDO 请求步骤，也不要求 FUSB302B 的 Type-C CC attach；ESP32 通过 BQ25792 VBUS ADC 实测 VBUS 为 12 V 或 5 V（共享 VBUS 节点时再用 FUSB302B VBUS comparator 交叉确认）后，从第 5 步继续。USB-C 非 PD 路径仍可由 FUSB302B 检测 CC attach，但不要求 PD 消息。
 
 BQ25792 上电后的 2S 默认值可能高于本项目 6.0 V 工作点，因此启动顺序固定为：
 
 | 步骤 | 动作 |
 | ---: | --- |
-| 1 | 插入 USB-C 或 12 V 输入，VBUS 建立并通过 FUSB302B attach；PD 适配器完成 PDO 协商，非 PD 12 V 不协商 |
+| 1 | 插入 USB-C 或 12 V 输入，VBUS 建立；USB-C 路径由 FUSB302B 检测 attach 并完成 PDO 协商（如适配器支持）；非 PD 12 V 直接输入不依赖 CC attach，用 BQ25792 VBUS ADC（共享 VBUS 时再用 FUSB302B comparator）确认输入 |
 | 2 | TPS62933DRLR 建立 3V3，ESP32 启动；`CHARGE_REQ` 外部下拉保持低 |
 | 3 | ESP32 通过 I²C 写 `VREG=6.0 V`、`VBAT_LOWV=15%`、`VSYSMIN=2500 mV` 和定时器策略 |
 | 4 | 回读关键寄存器，与写入值不一致则停在安全态，绝不执行下一步 |

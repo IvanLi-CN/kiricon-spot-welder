@@ -24,12 +24,13 @@
   <text class="tm" x="620" y="80" text-anchor="middle">INA/INB ← WELD_PWM_A/B</text>
   <text class="tm" x="620" y="98" text-anchor="middle">ENA/ENB ← DRIVER_EN_SAFE</text>
   <text class="tm" x="620" y="116" text-anchor="middle">UCC27624 VDD = VBUS</text>
-  <text class="tm" x="620" y="134" text-anchor="middle">OUTA/OUTB → GATE_A/B</text>
+  <text class="tm" x="620" y="134" text-anchor="middle">OUTA/OUTB → Qx_GATE</text>
+  <text class="tm" x="620" y="152" text-anchor="middle">Rg 2.2 Ω / 只</text>
 
   <rect class="bx" x="770" y="36" width="130" height="100" rx="4"/>
   <text class="t" x="835" y="60" text-anchor="middle">Q1–Q4</text>
   <text class="tm" x="835" y="80" text-anchor="middle">4× HYG006</text>
-  <text class="tm" x="835" y="98" text-anchor="middle">GATE_A/B</text>
+  <text class="tm" x="835" y="98" text-anchor="middle">Qx_GATE</text>
   <text class="tm" x="835" y="116" text-anchor="middle">10 kΩ 下拉 + 18 V 钳位</text>
 
   <rect class="bx" x="250" y="206" width="220" height="80" rx="4"/>
@@ -44,17 +45,14 @@
   <path class="w" d="M210 54 H230 V20 H620 V36"/>
   <text class="tm" x="430" y="14" text-anchor="middle">WELD_PWM_A/B</text>
   <path class="w" d="M210 92 H250"/>
-  <text class="tm" x="230" y="84" text-anchor="middle">REQ / CLR</text>
   <path class="w" d="M250 124 H210"/>
-  <text class="tm" x="230" y="142" text-anchor="middle">OC_FAULT_MON</text>
   <path class="w" d="M360 206 V166"/>
-  <text class="tm" x="360" y="190" text-anchor="middle">H1_OUT / H2_OUT</text>
+  <text class="tm" x="370" y="190" text-anchor="start">H1_OUT / H2_OUT</text>
   <path class="w" d="M470 96 H510"/>
-  <text class="tm" x="490" y="88" text-anchor="middle">DRIVER_EN_SAFE</text>
   <path class="w" d="M730 96 H770"/>
-  <text class="tm" x="750" y="88" text-anchor="middle">GATE_A/B</text>
   <path class="w" d="M835 136 V180"/>
   <text class="tm" x="850" y="162">WELD_DRAIN</text>
-  <path class="w" d="M835 136 V300"/>
+  <path class="w" d="M785 136 V160 H905 V300 H470"/>
+  <text class="tm" x="700" y="294" text-anchor="middle">源极回流</text>
   <text class="tm" x="470" y="318" text-anchor="middle">GND_KELVIN / GND_STAR（功率板单点汇接）</text>
 </svg>

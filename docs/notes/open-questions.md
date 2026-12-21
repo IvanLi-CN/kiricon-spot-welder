@@ -24,7 +24,7 @@
 | **TOLL/TO-277 装配** | 需首板验证回流焊/热风工艺 | 首板逐只测通断和热循环 | 能否可靠焊接 |
 | 四管均流 | 目标最大/最小 <1.5 | 每只 Kelvin 测电流 | MOSFET SOA、热和校准 |
 | UCC27624 EN 默认态 | 外部 EN 与 permit 下拉；UVLO 保持低 | 用户交互板无电/未连接、reset、brownout、下载、UVLO 测试 | 防止误导通 |
-| Hall 过流门槛 | 用户交互板 `LM393DGKR`；`HALL_ISENSE` 2000 A≈2.004 V，100 kΩ/100 kΩ 后 `HALL_OC`≈1.002 V；`OC_REF` 由 3V3 经 `(392 Ω + RV_OC 100 Ω)/(1.00 kΩ + 392 Ω + RV_OC 100 Ω)` 分压（约 1.0115 V，标称约 2105 A）；B 通道 `HALL_LOW_REF`≈0.497 V 检测单颗低电平/夹具失效 | 校准夹具侧装朝向与霍尔输出，注入电流阶跃测 comparator 输出，测试夹具断开/单颗低电平失效 | 动作点、残余公差与失效安全 |
+| Hall 过流门槛 | 用户交互板 `LM393DGKR`；`HALL_ISENSE` 2000 A≈2.004 V，100 kΩ/100 kΩ 后 `HALL_OC`≈1.002 V；`OC_REF` 由 3V3 经 1.00 kΩ 上臂和 `392 Ω + RV_OC 100 Ω` trim 下臂分压，标称 `RV_OC≈50 Ω`（下臂 442 Ω）时约 1.0115 V、标称约 2105 A；B 通道 `HALL_LOW_REF`≈0.497 V 检测单颗低电平/夹具失效 | 校准夹具侧装朝向与霍尔输出，注入电流阶跃测 comparator 输出，测试夹具断开、单颗低电平失效及单颗传感器开路 | 动作点、残余公差与失效安全 |
 | NAND SR latch 极性 | 用户交互板 `SN74LVC1G00DBVR` ×2；`OC_GOOD`/`FAULT_CLEAR_N`/`OC_LATCH_OK` 方程已定义 | 原理图真值表检查及上电测试 | latch 方向与启动态 |
 | DRIVER_EN_SAFE | 用户交互板单路 3 输入 AND `SN74LVC1G11DCKR`，经板对板到功率板 UCC27624 EN | 逐项枚举请求、过流、锁存、复位组合；断板/无电测试 | 主关断逻辑正确性 |
 | 主关断链路 | 用户交互板 comparator→permit→板对板→功率板 UCC27624 EN→gate | 同屏测 comparator、latch、板对板信号、EN、gate、VDS | 总关断时间与连接器延迟 |
@@ -40,7 +40,7 @@
 | strap 默认态 | GPIO0/3/45/46 未分配 | 上电示波器测 strap 与 driver permit | 启动可靠性 |
 | USB Serial/JTAG | GPIO19/20 保留；UART0 不引出 | USB 下载、监视器、恢复流程测试 | 维修与固件恢复 |
 | ADC1 高速采样 | GPIO1/ADC1_CH0，100 kSPS continuous DMA | 连续采集 10 ms，核对时间戳/丢点 | Joule 计量 |
-| ADC1 慢速通道 | GPIO2、4–9 | 量程、attenuation、源阻抗、RC 评估 | 电压/温度/接触测量 |
+| ADC1 慢速通道 | GPIO2、4–7（GPIO8/9 为 NC） | 量程、attenuation、源阻抗、RC 评估 | 电压/温度/接触测量 |
 | ADC2 边界 | GPIO11/12 默认数字报警输入，不运行关键连续 DMA | 启动、报警和 Wi-Fi 场景检查 | 避免 ADC2 controller 限制 |
 | ADC attenuation/校准 | 每路 attenuation 尚待定标 | 零点/中点/满量程板级标定 | 电流与电压绝对误差 |
 | Wi-Fi 噪声 | 尚无板测数据 | 关闭/接收/发射/焊接分别采样 | 串扰与误判 |
@@ -54,7 +54,7 @@
 | FUSB302B10MPX | I²C `0x24`，GPIO13 `INT_N` | 目标适配器 5/9/12 V PDO 实测 | PD 连接与地址 |
 | ESP32 PD policy | 尚未实现 | attach、capabilities、Request、Accept、PS_RDY、Hard Reset | 充电状态机 |
 | detach/Hard Reset | 尚未实测 | 充电中拔出、reset、重新协商 | 充电许可安全 |
-| VBUS 确认 | BQ25792 VBUS ADC（I²C 0x35，1 mV/LSB）+ FUSB302B VBUS comparator | 请求档位后核对实际 VBUS；验证 CE=0/未充电时 ADC 可读 | 防止错误充电档 |
+| VBUS 确认 | BQ25792 VBUS ADC（寄存器 0x35 / REG35_VBUS_ADC，1 mV/LSB）+ FUSB302B VBUS comparator | 请求档位后核对实际 VBUS；验证 CE=0/未充电时 ADC 可读 | 防止错误充电档 |
 | I²C/INT 恢复 | GPIO17/18 共用 BQ25792，FUSB `INT_N` 开漏上拉 | bus stuck、FIFO overflow、延迟中断注入 | 协议可恢复性 |
 | 单体报警转换 | BW6103 LED→PC817C-S ×2（C1/C2 各一颗），输出 GPIO11/12 | 分别触发 C1/C2，测极性和掉电状态 | 硬件停充与故障身份 |
 | CE 默认偏置 | `BQ_CE_DRV` 经反相接口级后仍需按 BQ25792 CE 规格核定 | 上电、掉电、报警、3V3 brownout | 默认禁止充电 |

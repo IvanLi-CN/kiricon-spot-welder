@@ -17,7 +17,8 @@ sequenceDiagram
   M->>F: Source_Capabilities / Request
   F->>C: PD messages
   C-->>F: Accept / PS_RDY
-  M->>C: BQ25792 VBUS ADC + FUSB302B VBUS check
+  M->>B: Read BQ25792 VBUS ADC
+  M->>F: Read FUSB302B VBUS comparator
   M->>B: Configure charge path
   M->>B: Assert CHARGE_REQ
 ```
@@ -62,7 +63,7 @@ PD 协商成功不等于允许充电。VBUS 实测（BQ25792 VBUS ADC + FUSB302B
 
 方案 B 请求 5 V、9 V、12 V 档位；实际 PDO 由适配器能力决定。固件记录选择的 PDO、实际 VBUS、BQ25792 状态和降级原因。5 V 输入时充电电流和升压能力按 [charging.md](charging.md) 的功率预算执行，不把 PD 请求电压当作已确认的 VBUS。
 
-非 PD 12 V 输入不进行 PDO 请求；FUSB302B 无 PD 消息时，固件以 BQ25792 VBUS ADC（及 FUSB302B VBUS comparator 交叉确认）实测 VBUS 为 12 V 或 5 V 后，再按相同的 BQ25792 配置和硬件许可流程置位 `CHARGE_REQ`。
+非 PD 12 V 直接输入不进行 PDO 请求，也不要求 FUSB302B 的 Type-C CC attach；固件以 BQ25792 VBUS ADC（共享 VBUS 时再用 FUSB302B VBUS comparator 交叉确认）实测 VBUS 为 12 V 或 5 V 后，再按相同的 BQ25792 配置和硬件许可流程置位 `CHARGE_REQ`。USB-C 非 PD 路径仍可由 FUSB302B 检测 CC attach，但不要求 PD 消息。
 
 ## 6. 保护行为
 

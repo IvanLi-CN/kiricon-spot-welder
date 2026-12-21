@@ -19,7 +19,7 @@ ESP32-S3 负责：
 - 扫描五向摇杆并驱动 SPI 屏幕、蜂鸣器和状态指示；
 - 通过板间 I²C 管理 `BQ25792` 和功率板上的 `FUSB302B`；
 - 运行 USB-PD policy engine；
-- 读取板间传来的 `ISENSE_AMP`、电容电压、接触、温度、栅极电源测量；通过 I²C 读取 BQ25792 的 VBUS ADC；`H1_OUT/H2_OUT` 从焊笔线夹具接入用户交互板并平均为 `HALL_ISENSE`，作为备选测量；
+- 读取板间传来的 `ISENSE_AMP`、电容电压、接触、温度；通过 I²C 读取 BQ25792 的 VBUS ADC；`H1_OUT/H2_OUT` 从焊笔线夹具接入用户交互板并平均为 `HALL_ISENSE`，作为备选测量；
 - 运行 SAFE、CHECK、AUTO、DEBOUNCE、COUNTDOWN、FIRING、COOLDOWN 和 FAULT 状态机；
 - 通过 MCPWM 产生预焊、间隔和主焊波形请求；
 - 产生 `CHARGE_REQ`、`DRIVER_EN_REQ` 和 `FAULT_CLEAR_N`（后两者为用户交互板本地保护链路信号）；

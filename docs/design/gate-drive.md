@@ -97,6 +97,7 @@ MOSFET source Kelvin ── RSP 1.00 kΩ ──┬── INA240 IN−
 INA240 OUT ── ISENSE_AMP → 板对板 → ESP32 GPIO1/ADC1_CH0
 DRV5055A4 夹具 H1_OUT/H2_OUT → 用户交互板 1.00 kΩ/1.00 kΩ 平均 → HALL_ISENSE
 HALL_ISENSE → 100 kΩ/100 kΩ → HALL_OC → LM393DGKR A −IN；HALL_ISENSE 经 0 Ω/DNI 作为 ADC 备选输入（在分压前）
+3V3 ── 1.00 kΩ 上臂 / (392 Ω + RV_OC 100 Ω trim；标称 50 Ω → 442 Ω) → OC_REF → LM393DGKR A +IN；C_REF 100 nF 到 GND
 3V3 ── 8.45 kΩ/1.50 kΩ → HALL_LOW_REF → LM393DGKR B −IN；HALL_OC → LM393DGKR B +IN
 ```
 

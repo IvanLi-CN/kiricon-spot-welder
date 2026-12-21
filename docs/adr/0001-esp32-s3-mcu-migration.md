@@ -18,14 +18,14 @@
 | --- | --- |
 | PD PHY | `FUSB302B10MPX`，I²C `0x24` |
 | Gate supply | 无独立转换器；`UCC27624DGN` VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容） |
-| MOS driver | `UCC27624DGN` ×2，四通道独立输出 |
+| MOS driver | `UCC27624DGN` ×2，四路输出、A/B 两组控制 |
 | 过流 comparator | `LM393DGKR` |
 | Fault latch | `UMW SN74LVC1G00DBVR` ×2 |
 | Driver permit | `SN74LVC1G11DCKR` |
 
 ## 约束
 
-- 关键连续采样固定在 ADC1 GPIO1；GPIO2、4–9 负责慢速模拟量；ADC2 不承担关键连续 DMA。
+- 关键连续采样固定在 ADC1 GPIO1；GPIO2、4–7 负责慢速模拟量（GPIO8/9 为 NC）；ADC2 不承担关键连续 DMA。
 - 外部 comparator 必须直接关闭 UCC27624 的硬件 permit；MCPWM fault 只能作为二级封锁和故障锁存。
 - UCC27624 EN 输入内部上拉，四路 EN 和 `DRIVER_EN_SAFE` 必须有外部下拉。
 - PD policy engine 由 ESP32 固件实现；FUSB302B 只承担 Type-C/PD PHY 与自动协议辅助。

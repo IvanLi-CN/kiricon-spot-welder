@@ -46,7 +46,7 @@ ESR 是点焊机的命门：只要 ≤0.35 mΩ，即使二手也够用；>0.7 m�
 | 并联数 | **4 只** |
 | 总 Rds(on) @10 V 驱动 | **0.1125 mΩ** |
 | 1200 A 导通损耗 | **162 W** |
-| 栅极驱动 | **外部 MOS driver**，UCC27624 VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容），`Vgs = VBUS` |
+| 栅极驱动 | 方案 B：外部 MOS driver，UCC27624 VDD 直接使用 `VBUS`（12 V 标称 / 5 V 兼容），`Vgs = VBUS`；方案 A/C：CH32M030 LO0/LO1 由内部 `VDD8=8 V` 供电，`Vgs≈8 V` |
 | 关断钳位 | 续流二极管，钳位约 7.5 V |
 
 器件参数、并联均流与采购风险见 [selection/mosfet.md](../selection/mosfet.md)。栅极驱动、Kelvin 源极、续流二极管与布局见 [gate-drive.md](gate-drive.md)。
@@ -80,7 +80,7 @@ ESR 是点焊机的命门：只要 ≤0.35 mΩ，即使二手也够用；>0.7 m�
 
 放电下限取 **2.5 V = VSYSMIN**：固件联锁在总压低于 VSYSMIN 时禁止点焊（[trigger-and-interlock.md](trigger-and-interlock.md) §7.1），自放电造成的自然跌压同样受该联锁约束；实际焊接许可阈值由工艺试验确定。
 
-12 V 标称输入按 @10 V 规格保守计算；5 V 输入时四并 `Rds(on)` 按 @4.5 V 规格为 0.1525 mΩ typ / 0.1875 mΩ max，需按 5 V 工况复核损耗。
+上表按 `Vgs=10 V` 规格点计。方案 B 12 V 输入按 @10 V 规格保守计算，5 V 输入时四并 `Rds(on)` 按 @4.5 V 规格为 0.1525 mΩ typ / 0.1875 mΩ max；方案 A/C 的 `Vgs≈8 V`，需按 8 V 或 @4.5 V 规格重新核算损耗与短路电流。
 
 | 状态 | 电压 | 储能 |
 | --- | --- | --- |

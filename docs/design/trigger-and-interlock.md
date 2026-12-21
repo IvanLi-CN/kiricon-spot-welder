@@ -266,7 +266,7 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | 过温 | >80 ℃ | 禁焊 | NTC：方案 B GPIO6/ADC1_CH5；方案 A/C CH32 PA14/ADC_IN9 | 固件 |
 | 充电故障 | BQ25792/PD fault | 禁焊 + 停充 | I²C、`CHARGE_REQ` 撤销（B GPIO14；A/C PA13）、硬件许可 | 混合 |
 | 固件跑飞 | 看门狗超时 | 复位，外部 permit 下拉 | ESP32 watchdog + UCC27624 EN 下拉 | 硬件默认态 |
-| 栅极失能 | GPIO40 低或 3V3/GATE UVLO | 关闭 | `DRIVER_EN_SAFE` + UCC27624 UVLO | **硬件** |
+| 栅极失能 | GPIO40 低或 3V3/UCC27624 VDD UVLO | 关闭 | `DRIVER_EN_SAFE` + UCC27624 UVLO | **硬件** |
 | AUTO 超时 | 30 s 无放电 | 退回 SAFE | 固件 | 固件 |
 | 上电互锁 | 上电即接触 | 不放电 | SAFE/CHECK 状态 + 外部请求下拉 | 固件+硬件 |
 | 输出短接 | 进入 AUTO 时高于接触阈值（ADC 1.0 V） | 拒绝进入，状态 LED 亮 | 接触检测：方案 B GPIO5/ADC1；方案 A/C CH32 PA7/ADC_IN2 | 固件 |
@@ -379,7 +379,7 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 | 上电互锁 | 先压住再上电 | 不放电 |
 | 低电压联锁 | 电容放到 3.5 V | 拒绝放电 |
 | 脉宽精度 | 示波器测 GPIO39/GPIO15、`WELD_PWM_A/B` 与 gate，10 个设定值 | 误差 <2% 起始目标；联动模式两路同相 |
-| 默认关闭（方案 B） | ESP32 无电、reset、brownout、下载、GATE UVLO | 所有已装配栅极输出低，permit 低 |
+| 默认关闭（方案 B） | ESP32 无电、reset、brownout、下载、UCC27624 VDD/VBUS UVLO | 所有已装配栅极输出低，permit 低 |
 | 过温 | 热风加热 NTC | >80 ℃ 拒绝放电 |
 | watchdog | 断点停住状态任务 | 请求撤销且 driver permit 关闭 |
 
