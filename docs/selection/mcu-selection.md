@@ -18,12 +18,13 @@
 | 器件 | 位置 | 职责 |
 | --- | --- | --- |
 | `ESP32-S3FH4R2` | 用户交互板 | 五向摇杆、屏幕、蜂鸣器、I²C、ADC、PD policy 和焊接控制 |
+| `DRV5055A4` ×2 | 焊笔线夹具 → 用户交互板 | 线性霍尔备选电流采样与过流保护输入 |
 | `FUSB302B10MPX` | 功率板 | USB Type-C/PD PHY |
-| `UCC27624DGN` ×2 | 功率板 | 四只放电 MOSFET 的独立栅极驱动 |
-| `TLV3501AIDBVR` | 功率板 | 外部过流 comparator |
-| `SN74LVC2G00DCUR` | 功率板 | 过流 fault latch |
-| `SN74LVC2G08DCUR` | 功率板 | driver permit |
-| `TPS61089RNR` | 功率板 | 10 V `GATE_VCC` |
+| `UCC27624DGN` | 功率板 | 双通道低边输出，A/B 两组栅极驱动，每通道驱动两只并联 MOSFET |
+| `LM393DGKR` | 用户交互板 | 外部过流 comparator（A 路过流，B 路 HALL_LOW_REF 低电平/夹具失效检测） |
+| `UMW SN74LVC1G00DBVR` ×2 | 用户交互板 | 过流 fault latch（两只单路 NAND，SOT-23-5） |
+| `SN74LVC1G11DCKR` | 用户交互板 | driver permit（单路 3 输入 AND） |
+
 
 方案 B 的完整 GPIO、ADC、MCPWM、板间接口和复位边界见 [方案 B MCU 设计](../design/mcu-b.md)，引脚分配见该文档第 3 节，USB-PD 流程见 [方案 B USB PD 设计](../design/pd.md)。方案 B 的 ESP32-S3 USB Serial/JTAG 走用户交互板独立 USB-C 调试口，不复用功率板 PD USB-C 的 `D+/D−`。
 
@@ -37,7 +38,7 @@
 
 三套方案都必须满足：
 
-- 方案 B 的千安级过流主关断由功率板硬件 comparator 直接撤销 driver permit，不经过 ADC、CPU、I²C、UART 或 RTOS；方案 A/C 不增加外部保护器件，过流关断由 CH32 片上 `CMP2` 经内部通路触发 `TIM1` 硬件刹车，同样不经过 CPU；
+- 方案 B 的千安级过流主关断由用户交互板硬件 comparator/latch/permit 生成 `DRIVER_EN_SAFE`，经板对板送到功率板 `UCC27624` 的 `ENA/ENB`，直接关闭栅极驱动，不经过 ADC、CPU、I²C、UART 或 RTOS；方案 A/C 不增加外部保护器件，过流关断由 CH32 片上 `CMP2` 经内部通路触发 `TIM1` 硬件刹车，同样不经过 CPU；
 - 单体过压最终切断由 BW6103 与充电许可硬件链路完成，不依赖 MCU；
 - 方案 B 的 MCU 只发出焊接或充电请求，不能绕过硬件许可；方案 A/C 的过流刹车在芯片硬件内完成，布防/撤防窗口和恢复顺序必须按 `mcu-a.md` 3.8 执行；
 - 复位、掉电、brownout、下载、通信中断和未初始化状态默认关闭焊接与充电请求；
@@ -52,8 +53,8 @@
 | 功率控制 MCU | CH32M030K8U7 | ESP32-S3FH4R2 | CH32M030K8U7 |
 | USB-PD | CH32M030 直接实现，见 `mcu-a.md` | [方案 B USB PD 设计](../design/pd.md) | CH32M030 直接实现 |
 | USB 数据 | CH32M030 USBFS，`PB0/PB1` 接 USB-C `D+/D−` | ESP32-S3 USB Serial/JTAG（用户交互板独立调试 USB-C） | CH32M030 USBFS |
-| 栅极驱动 | CH32M030 两路 LO 分组输出，每组驱动两只 MOSFET | UCC27624DGN ×2，四路独立 | CH32M030 两路 LO 分组输出 |
-| 放电路径过流保护 | CH32 片上 `ISP1/OPA3 → CMP2` → `TIM1` 内部刹车，无外部器件 | 功率板 TLV3501 → 锁存 → permit → UCC27624 EN | 与方案 A 相同 |
+| 栅极驱动 | CH32M030 两路 LO 分组输出，每组驱动两只 MOSFET | `UCC27624DGN`，双通道输出、A/B 两组控制，每通道驱动两只并联 MOSFET | CH32M030 两路 LO 分组输出 |
+| 放电路径过流保护 | CH32 片上 `ISP1/OPA3 → CMP2` → `TIM1` 内部刹车，无外部器件 | 用户交互板 LM393 → 锁存 → permit → `DRIVER_EN_SAFE` → 板对板 → 功率板 UCC27624 EN | 与方案 A 相同 |
 | 高速采样 | CH32M030 ADC/定时触发 | ESP32-S3 ADC1 GPIO1 continuous DMA | CH32M030 ADC/定时触发 |
 | MCU 间通信 | ESP32-C3 ↔ CH32M030 UART | 单颗 ESP32-S3，无 MCU 间控制 UART | 无 |
 | 方案选择 | CH32M030、ESP32-C3 路径 | ESP32-S3、UCC27624、FUSB302 路径 | CH32M030 + I²C OLED 路径 |

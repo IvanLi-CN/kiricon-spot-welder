@@ -17,7 +17,8 @@ sequenceDiagram
   M->>F: Source_Capabilities / Request
   F->>C: PD messages
   C-->>F: Accept / PS_RDY
-  M->>C: VBUS measurement confirmation
+  M->>B: Read BQ25792 VBUS ADC
+  M->>F: Read FUSB302B VBUS comparator
   M->>B: Configure charge path
   M->>B: Assert CHARGE_REQ
 ```
@@ -53,14 +54,16 @@ FUSB302B + ESP32 PD policy
 CELL1_OV_N ─┐
 CELL2_OV_N ─┼─ AND(gate 1) → CELLS_OK ─┐
                                       ├─ AND(gate 2) → CHARGE_OK ─┬─ buffer(gate 3) → TPS2553_EN（高有效）
-CHARGE_REQ ───────────────────────────┘                           └─ buffer(gate 4) → BQ_CE_DRV → 反相级 → BQ25792 CE（低有效）
+CHARGE_REQ ───────────────────────────┘                           └─ buffer(gate 4) → BQ_CE_DRV → Q_CE 反相级 → BQ25792 CE（低有效）
 ```
 
-PD 协商成功不等于允许充电。VBUS 实测、BQ25792 配置以及单体/温度检查通过后，固件才置位 `CHARGE_REQ`；硬件再用 `CELLS_OK AND CHARGE_REQ` 生成 `CHARGE_OK`，分别经门 3/4 缓冲成 `TPS2553_EN` 和 `BQ_CE_DRV`，其中 `TPS2553_EN` 高有效，`BQ_CE_DRV` 经反相级驱动低有效 `BQ25792 CE`。`CELL1_OV_N`/`CELL2_OV_N` 不经过固件，直接参与 `CELLS_OK` 的硬件切断。FUSB302B 不得绕过现有单体过压硬件切断链路。
+PD 协商成功不等于允许充电。VBUS 实测（BQ25792 VBUS ADC + FUSB302B comparator）、BQ25792 配置以及单体/温度检查通过后，固件才置位 `CHARGE_REQ`；硬件再用 `CELLS_OK AND CHARGE_REQ` 生成 `CHARGE_OK`，分别经门 3/4 缓冲成 `TPS2553_EN` 和 `BQ_CE_DRV`，其中 `TPS2553_EN` 高有效，`BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动低有效 `BQ25792 CE`（完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2）。`CELL1_OV_N`/`CELL2_OV_N` 不经过固件，直接参与 `CELLS_OK` 的硬件切断。FUSB302B 不得绕过现有单体过压硬件切断链路。
 
 ## 5. 电压档位
 
 方案 B 请求 5 V、9 V、12 V 档位；实际 PDO 由适配器能力决定。固件记录选择的 PDO、实际 VBUS、BQ25792 状态和降级原因。5 V 输入时充电电流和升压能力按 [charging.md](charging.md) 的功率预算执行，不把 PD 请求电压当作已确认的 VBUS。
+
+非 PD 12 V 直接输入不进行 PDO 请求，也不要求 FUSB302B 的 Type-C CC attach；固件以 BQ25792 VBUS ADC（共享 VBUS 时再用 FUSB302B VBUS comparator 交叉确认）实测 VBUS 为 12 V 或 5 V 后，再按相同的 BQ25792 配置和硬件许可流程置位 `CHARGE_REQ`。USB-C 非 PD 路径仍可由 FUSB302B 检测 CC attach，但不要求 PD 消息。
 
 ## 6. 保护行为
 
@@ -87,6 +90,7 @@ PD 协商成功不等于允许充电。VBUS 实测、BQ25792 配置以及单体/
 | 项 | 方法 | 判据 |
 | --- | --- | --- |
 | 5/9/12 V PDO | 使用 5/9/12 V PD 适配器协商 | 请求档位与实际 VBUS 一致 |
+| 非 PD 12 V 输入 | 使用非 PD 12 V 电源，不进行 PDO 协商 | VBUS 实测确认后允许充电；5 V 输入同样能工作 |
 | detach during charge | 运行中拔出 USB-C | 充电请求及时关闭 |
 | Hard Reset | 注入协议异常或使用测试器 | 关闭充电并可重新协商 |
 | VBUS 异常 | 限压/限流电源与异常适配器 | 不允许过充、不触发 brownout |

@@ -21,6 +21,7 @@
 | [design/mcu-a.md](design/mcu-a.md) | 方案 A：CH32M030K8U7 + ESP32-C3 的职责、UART、采样和 USB-C/PD |
 | [design/mcu-b.md](design/mcu-b.md) | 方案 B：ESP32-S3FH4R2、功率板接口、ADC、MCPWM 和固件边界 |
 | [design/pd.md](design/pd.md) | 方案 B 的 FUSB302B、PD policy engine、VBUS 联锁 |
+| [design/board-to-board.md](design/board-to-board.md) | 方案 A/B 板对板连接器网络表与跨板边界 |
 
 ## 设计文档
 
@@ -28,6 +29,7 @@
 | --- | --- |
 | [power.md](design/power.md) | 电源树、上电时序与各轨预算 |
 | [gate-drive.md](design/gate-drive.md) | 方案 B 的 UCC27624DGN 栅极驱动；方案 A 见 `mcu-a.md` |
+| [overcurrent-protection.md](design/overcurrent-protection.md) | 方案 B 的过流保护拓扑、锁存和许可逻辑 |
 | [current-sense.md](design/current-sense.md) | 电流采样、过流判断、诊断与采样安全 |
 | [trigger-and-interlock.md](design/trigger-and-interlock.md) | 触发方式、倒计时、模式联锁与故障显示 |
 | [control.md](design/control.md) | 方案 B 控制需求、状态和脉冲边界；方案 A 见 `mcu-a.md` |
@@ -48,11 +50,11 @@
 | [freewheel-diode.md](selection/freewheel-diode.md) | 续流二极管选型与数量推导 |
 | [charger.md](selection/charger.md) | 充电芯片对比 |
 | [ldo.md](selection/ldo.md) | TPS62933DRLR 3V3 选型与验收 |
-| [gate-supply.md](selection/gate-supply.md) | TPS61089RNR 10 V GATE_VCC 选型与验收 |
+| [gate-supply.md](selection/gate-supply.md) | 方案 B 栅极驱动直接使用 VBUS（12 V 标称 / 5 V 兼容）选择与验收 |
 | [protection.md](selection/protection.md) | BW6103 过压保护器件对比 |
 | [mcu-selection.md](selection/mcu-selection.md) | 方案 A/B/C MCU、外部器件和接口对比 |
 | [gate-driver.md](selection/gate-driver.md) | 方案 B 的 UCC27624DGN 外部 MOS driver 选型 |
-| [overcurrent.md](selection/overcurrent.md) | TLV3501、SR latch、driver permit 选型 |
+| [overcurrent.md](selection/overcurrent.md) | LM393、SR latch、driver permit 与 DRV5055A4 Hall 夹具选型与依据 |
 | [welding-head.md](selection/welding-head.md) | 焊笔实测与评价 |
 
 ## 笔记
@@ -78,4 +80,4 @@
 
 新接手：`requirements.md` → `design/overview.md` → 按实际装配方案阅读 `design/mcu-a.md` 或 `design/mcu-b.md` → 对应模块。
 
-架构与引脚：先按实际装配方案阅读对应 MCU 文档；方案 A 见 `mcu-a.md` 第 3、4 节，方案 B 见 `mcu-b.md` 第 3 节，方案 C 复用 `mcu-a.md` 的 CH32M030 部分。
+架构与引脚：先按实际装配方案阅读对应 MCU 文档；方案 A 见 `mcu-a.md` 第 3、4 节，方案 B 见 `mcu-b.md` 第 3 节，方案 C 复用 `mcu-a.md` 的 CH32M030 部分。板对板连接器网络以 [board-to-board.md](design/board-to-board.md) 为准。

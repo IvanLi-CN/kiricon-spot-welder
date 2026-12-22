@@ -21,7 +21,7 @@
 
 ### 2.1 已锁定的硬件充电许可逻辑
 
-保护逻辑 IC 已锁定为 **Nexperia 74LVC08APW（TSSOP-14）**，不是 `74LVC08AD`。它由 3V3 供电，四路二输入 AND 分配为：`CELL1_OV_N AND CELL2_OV_N → CELLS_OK`，`CELLS_OK AND CHARGE_REQ → CHARGE_OK`，`CHARGE_OK AND 3V3 → TPS2553_EN`，`CHARGE_OK AND 3V3 → BQ_CE_DRV`。`TPS2553_EN` 直接驱动 TPS2553 EN（高有效），`BQ_CE_DRV` 经反相接口级驱动 BQ25792 CE（低有效）；MCU 只提供一个 `CHARGE_REQ` 与故障状态采集，不能绕过单体故障停充。完整门级映射和引脚见 [balancing-and-ovp.md](../design/balancing-and-ovp.md) §1.1。原厂资料：[74LVC08A](https://assets.nexperia.com/documents/data-sheet/74LVC08A.pdf)。
+保护逻辑 IC 已锁定为 **Nexperia 74LVC08APW（TSSOP-14）**，不是 `74LVC08AD`。它由 3V3 供电，四路二输入 AND 分配为：`CELL1_OV_N AND CELL2_OV_N → CELLS_OK`，`CELLS_OK AND CHARGE_REQ → CHARGE_OK`，`CHARGE_OK AND 3V3 → TPS2553_EN`，`CHARGE_OK AND 3V3 → BQ_CE_DRV`。`TPS2553_EN` 直接驱动 TPS2553 EN（高有效），`BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动 BQ25792 CE（低有效）；MCU 只提供一个 `CHARGE_REQ` 与故障状态采集，不能绕过单体故障停充。完整门级映射、引脚和 CE 反相拓扑见 [balancing-and-ovp.md](../design/balancing-and-ovp.md) §1.1–§1.2。原厂资料：[74LVC08A](https://assets.nexperia.com/documents/data-sheet/74LVC08A.pdf)。
 
 单体报警转换器件已锁定为 **UMW PC817C-S ×2（每节一颗，SOP-4 表贴）**。`C` 档 CTR 为 200%–400%，原厂测试条件 `IF=5 mA、VCE=5 V、Ta=25 °C`；`-S` 是 SOP-4 订货变体。引脚：1=A、2=K、3=光电晶体管 E、4=光电晶体管 C。原厂手册：[UMW PC817](https://www.umw-ic.com/pdf/PC817D-S)。报警 LED 限流电阻已锁定为每节 330 Ω、1%、0.125 W（按 `VDD_max=3.15 V`、`VF_max=1.4 V`、`IF≈5 mA` 计算）；全温度低电平余量与开路故障监测仍待验证。封装、型号和 RLED 值已锁定不代表电路已通过样机验证。
 
@@ -45,7 +45,7 @@
 
 2 串规模下，SMBus 与外部 FET 阵列都是多余复杂度。
 
-**分立比较器（LM393 + LM4040）被否决。** 需要 6 颗以上器件、外部分压设定阈值、精度依赖电阻公差，且违背「用专用芯片」的设计要求。
+**分立比较器（LM393 + LM4040）被否决用于单体过压检测。** 需要 6 颗以上器件、外部分压设定阈值、精度依赖电阻公差，且违背「用专用芯片」的设计要求；该否决不适用于方案 B 放电路径的过流比较器。
 
 ## 4. 职责边界
 

@@ -1,6 +1,6 @@
 # 触发与联锁
 
-本文件给出 SAFE/AUTO/FAULT、接触确认、倒计时和保护行为；这些状态行为适用于各装配方案，但外部保护器件、ESP32-S3 GPIO、MCPWM、`UCC27624`、`TLV3501` 和外部 fault latch 的实现与验证项按方案 B 编写。方案 A/C 的 CH32M030 引脚、由 `CMP2_BK_EN` 使能的 `CMP2` 输出至 `TIM1` 刹车输入、以及 `PA13` `CHARGE_REQ` 见 [mcu-a.md](mcu-a.md)；不得把方案 B 的 GPIO 编号套用到方案 A/C。
+本文件给出 SAFE/AUTO/FAULT、接触确认、倒计时和保护行为；这些状态行为适用于各装配方案，但外部保护器件、ESP32-S3 GPIO、MCPWM、`UCC27624`、`LM393DGKR` 和外部 fault latch 的实现与验证项按方案 B 编写；方案 B 的 comparator/latch/permit 位于用户交互板，`DRIVER_EN_SAFE` 经板对板送到功率板。方案 A/C 的 CH32M030 引脚、由 `CMP2_BK_EN` 使能的 `CMP2` 输出至 `TIM1` 刹车输入、以及 `PA13` `CHARGE_REQ` 见 [mcu-a.md](mcu-a.md)；不得把方案 B 的 GPIO 编号套用到方案 A/C。
 
 ## 1. 触发方式
 
@@ -79,7 +79,7 @@
 | 条件 | 动作 |
 | --- | --- |
 | 漏极持续高电平 >10 s 且未放电 | 退出 AUTO，撤销请求并点亮状态 LED |
-| 方案 B：外部 `OC_FAULT_MON` 变低；方案 A/C：CH32 `TIM1` 刹车触发 `BIF` | 立即记录 fault 并保持栅极关闭：方案 B 由 MCPWM FAULT0 OST / permit 关闭，方案 A/C 由 `CMP2_BK_EN` 使能的 `CMP2 → TIM1` 片内刹车强制输出低且 `MOE` 清零 |
+| 方案 B：用户交互板本地 `OC_FAULT_MON` 变低；方案 A/C：CH32 `TIM1` 刹车触发 `BIF` | 立即记录 fault 并保持栅极关闭：方案 B 由用户交互板 comparator/latch 撤销 `DRIVER_EN_SAFE`，MCPWM FAULT0 做二级封锁；方案 A/C 由 `CMP2_BK_EN` 使能的 `CMP2 → TIM1` 片内刹车强制输出低且 `MOE` 清零 |
 | 低压、过温、充电故障 | 取消当前动作，回到 SAFE |
 
 ## 3. 接触检测原理
@@ -89,14 +89,14 @@
 ```text
 电容+ ── 焊针1 ── 工件 ── 焊针2 ──┬── Q1..Q4 漏极
                                    │
-                                R_sense
+                             R_DRAIN_DET
                                    │
-                                  GND
+                                  AGND
 ```
 
 | 状态 | 漏极电压 | 说明 |
 | --- | --- | --- |
-| 焊针悬空 | ≈0 V | `R_sense` 把漏极拉低 |
+| 焊针悬空 | ≈0 V | `R_DRAIN_DET` 把漏极拉低 |
 | 焊针接触工件 | ≈5.9 V | 经工件与焊针1 接到电容+ |
 
 检测漏极电压即可判断接触：接触时漏极被抬高，悬空时被拉低。
@@ -109,24 +109,44 @@
 | 恒流源注入 | 多一组电源，复杂度高 |
 | **高阻下拉检测电平** | **简单，只需一个电阻与分压** |
 
-### 3.2 元件取值
+### 3.2 拓扑与元件取值
+
+方案 B：
+
+```text
+WELD_DRAIN ──┬── R_DRAIN_DET 100 kΩ ── AGND
+             └── 200 kΩ ──┬── 100 kΩ ── AGND
+                           └── ESP32_CONTACT_SENSE → ESP32 GPIO5/ADC1_CH4
+```
+
+方案 A/C：
+
+```text
+WELD_DRAIN ──┬── R_DRAIN_DET 100 kΩ ── AGND
+             └── 47 kΩ ──┬── 43 kΩ ── AGND
+                          └── CH32_CONTACT_SENSE → CH32 PA7/ADC_IN2
+```
+
+两方案都使用同一个功能的下拉电阻，统一命名为 `R_DRAIN_DET`；它是漏极先行下拉支路，分压器是独立支路，两支路在 `WELD_DRAIN` 节点并联，不能把 `R_DRAIN_DET` 的 100 kΩ 当作分压下臂；方案 B 分压下臂本身也是 100 kΩ，二者是不同元件。分压输出按方案区分网络：方案 B 为 `ESP32_CONTACT_SENSE`，方案 A/C 为 `CH32_CONTACT_SENSE`；共用功率板时只装配对应方案的分压支路，另一支路 DNI，不得把两路分压器并联到同一节点。
 
 | 项 | 值 | 依据 |
 | --- | --- | --- |
-| `R_sense` | 100 kΩ / 0.25 W | 5.9 V 时 59 µA，功耗约 0.35 mW |
+| `R_DRAIN_DET` | 100 kΩ / 0.25 W | 该下拉支路在 5.9 V 时约 59 µA、0.35 mW；分压支路电流另计 |
 | 分压 | 方案 B：200 kΩ + 100 kΩ；方案 A/C：47 kΩ / 43 kΩ | 5.9 V → 1.97 V（方案 B）；检测阈值 1.0 V 对应漏极约 3.0 V（方案 B）或约 2.1 V（方案 A/C） |
 | 检测阈值 | ADC 1.0 V（方案 B：200 kΩ/100 kΩ，漏极约 3.0 V；方案 A/C：47 kΩ/43 kΩ，漏极约 2.1 V） | 接触与悬空之间留足裕量 |
 | 检测方式 | 方案 B：GPIO5 / ADC1_CH4 低速轮询；方案 A/C：CH32 `PA7 / ADC_IN2` | 不占高速电流采样通道 |
 | 轮询周期 | 1 ms | 去抖需 5 ms，1 kHz 采样足够 |
 
-方案 B 的 `GPIO5` 是冻结的 `CONTACT_SENSE`；方案 A/C 使用 CH32 `PA7/ADC_IN2`，见 [mcu-a.md](mcu-a.md) 3.7 节。不得恢复旧 MCU 的 ADC 通道或引脚号。接触检测是毫秒级状态机输入，不是过流保护路径。
+方案 B 在 5.9 V 时总电流约 78.7 µA（`R_DRAIN_DET` 支路约 59 µA，分压支路约 19.7 µA）；方案 A/C 总电流约 124.6 µA（`R_DRAIN_DET` 支路约 59 µA，分压支路约 65.6 µA）。
+
+方案 B 的 `GPIO5` 是冻结的 `ESP32_CONTACT_SENSE`；方案 A/C 使用 CH32 `PA7/ADC_IN2` 和 `CH32_CONTACT_SENSE`，见 [mcu-a.md](mcu-a.md) 3.7 节。不得恢复旧 MCU 的 ADC 通道或引脚号。接触检测是毫秒级状态机输入，不是过流保护路径。
 
 ### 3.3 响应时间
 
 | 过程 | 时间常数 | 说明 |
 | --- | --- | --- |
 | 接触（充电） | 约 20 ns | 经工件低阻充电，极快 |
-| 释放（放电） | 约 2–4 ms | 经 `R_sense` 放电，天然去抖 |
+| 释放（放电） | 约 2–4 ms | 经 `R_DRAIN_DET` 放电，天然去抖 |
 
 **接触快、释放慢**，正好符合去抖需求；实际值需首板按工件、焊针和分压电容复核。
 
@@ -206,7 +226,7 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | 项 | 规格 |
 | --- | --- |
 | 类型 | 有源压电蜂鸣器（自带振荡） |
-| 电压 | 5 V |
+| 电压 | 3.3 V（3 V 额定有源压电蜂鸣器，2.5–4 V 工作） |
 | 声压 | ≥85 dB @10 cm |
 | 电流 | 5–30 mA |
 | 频率 | 2.7 kHz ±500 Hz |
@@ -221,8 +241,10 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | --- | --- | --- |
 | Q_BUZ | Buzzer driver NPN | SOT-23 |
 | `R_base` | 1 kΩ | GPIO21 到基极限流 |
-| 蜂鸣器 | 5 V 有源 | 集电极接 5 V 受控电源 |
+| 蜂鸣器 | 3.3 V 有源 | 集电极接 3V3 受控电源 |
 | 续流二极管 | 1N4148 | 并在蜂鸣器两端，压电型可按实测省略 |
+
+用户交互板只有 `3V3` 轨，没有 `5V` 轨；蜂鸣器由 `3V3` 供电，不能选 5 V 型号。3V3 负载预算已包含蜂鸣器电流。
 
 ### 6.3 提示音时序
 
@@ -240,52 +262,52 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | 保护 | 触发条件 | 动作 | 方案 B 实现（A/C 见下） | 层级 |
 | --- | --- | --- | --- | --- |
 | 单体过压 | 单体 >3.05 V | 停充 | BW6103 → 报警转换 → 74LVC08APW → CE/EN | **硬件** |
-| 总压过低 | <2.5 V（VSYSMIN） | 禁焊 | 方案 B：GPIO2/ADC1 慢速检测；方案 A/C：BQ25792 VBAT | 固件联锁；低于 2.5 V 禁焊（自放电降至此同样生效），实际阈值还需 ≥2.7 V（TPS61089 输入下限） |
-| 过流 | >OC_REF（暂按 2000–2500 A） | 直接撤销 driver permit | TLV3501 → SN74LVC2G08 → UCC27624 EN | **硬件** |
-| 过流锁存 | comparator 触发 | 保持 driver 关闭 | SN74LVC2G00；GPIO42/MCPWM FAULT0 | **硬件** |
+| 总压过低 | <2.5 V（VSYSMIN） | 禁焊 | 方案 B：GPIO2/ADC1 慢速检测；方案 A/C：BQ25792 VBAT | 固件联锁；低于 2.5 V 禁焊（自放电降至此同样生效），实际阈值由工艺试验确定 |
+| 过流 | `HALL_OC > OC_REF`（标称约 2105 A，trim 后按实测） | 撤销驱动许可，关闭 UCC27624 输出 | 用户交互板 LM393DGKR → SN74LVC1G11DCKR → `DRIVER_EN_SAFE` → 功率板 UCC27624 EN | **硬件** |
+| 过流锁存 | comparator 触发 | 保持 driver 关闭 | 用户交互板 SN74LVC1G00DBVR ×2；GPIO42/MCPWM FAULT0 | **硬件** |
 | 过温 | >80 ℃ | 禁焊 | NTC：方案 B GPIO6/ADC1_CH5；方案 A/C CH32 PA14/ADC_IN9 | 固件 |
 | 充电故障 | BQ25792/PD fault | 禁焊 + 停充 | I²C、`CHARGE_REQ` 撤销（B GPIO14；A/C PA13）、硬件许可 | 混合 |
 | 固件跑飞 | 看门狗超时 | 复位，外部 permit 下拉 | ESP32 watchdog + UCC27624 EN 下拉 | 硬件默认态 |
-| 栅极失能 | GPIO40 低或 3V3/GATE UVLO | 关闭 | `DRIVER_EN_SAFE` + UCC27624 UVLO | **硬件** |
+| 栅极失能 | GPIO40 低或 3V3/UCC27624 VDD UVLO | 关闭 | `DRIVER_EN_SAFE` + UCC27624 UVLO | **硬件** |
 | AUTO 超时 | 30 s 无放电 | 退回 SAFE | 固件 | 固件 |
 | 上电互锁 | 上电即接触 | 不放电 | SAFE/CHECK 状态 + 外部请求下拉 | 固件+硬件 |
 | 输出短接 | 进入 AUTO 时高于接触阈值（ADC 1.0 V） | 拒绝进入，状态 LED 亮 | 接触检测：方案 B GPIO5/ADC1；方案 A/C CH32 PA7/ADC_IN2 | 固件 |
 | VBUS 过流 | >5 A | 熔断 | 5 A 慢断保险丝 | **硬件** |
 | MOSFET 短路 | — | 无法检测 | 见 §7.4 | 已知缺口 |
 
-**方案 A/C 的差异**：过流主关断由 CH32 `ISP1 → OPA3 → CMP2` 输出至 `TIM1` 刹车输入、由 `CMP2_BK_EN=1` 使能完成，无外部 `TLV3501`、fault latch、permit 或 `OC_FAULT_MON`；故障状态由 `TIM1` `BIF` 记录并由软件清除，`PA13` 为 `CHARGE_REQ`（不是方案 B 的 GPIO14，GPIO15 为 NC）；栅极为 CH32 `LO0/LO1` 分组输出，`VDD8` 由内部 LDO 生成，无 UCC27624；总压来自 BQ25792 VBAT，NTC 为 CH32 `PA14/ADC_IN9`，具体见 [mcu-a.md](mcu-a.md) 3.1、3.6、3.8、3.11 节。
+**方案 A/C 的差异**：过流主关断由 CH32 `ISP1 → OPA3 → CMP2` 输出至 `TIM1` 刹车输入、由 `CMP2_BK_EN=1` 使能完成，无外部 `LM393DGKR`、fault latch、permit 或 `OC_FAULT_MON`；故障状态由 `TIM1` `BIF` 记录并由软件清除，`PA13` 为 `CHARGE_REQ`（不是方案 B 的 GPIO14；GPIO15 用作 `WELD_PWM_B`）；栅极为 CH32 `LO0/LO1` 分组输出，`VDD8` 由内部 LDO 生成，无 UCC27624；总压来自 BQ25792 VBAT，NTC 为 CH32 `PA14/ADC_IN9`，具体见 [mcu-a.md](mcu-a.md) 3.1、3.6、3.8、3.11 节。
 
 过流主路径不经过 ADC、CPU、I²C 或 RTOS。方案 B 的 MCPWM `FAULT0` 是二级 OST/force-low 和诊断路径，不能替代 comparator 到 driver permit 的主关断。
 
-> 第 7.2–7.6 节、第 9 节和第 10 节按方案 B 的 ESP32-S3、MCPWM、`UCC27624DGN` 和外部 comparator/latch/permit 实现编写；方案 A/C 的对应硬件和端口差异见本节说明及 [mcu-a.md](mcu-a.md) 3.8、3.11 节。
+> 第 7.2–7.6 节、第 9 节和第 10 节按方案 B 的 ESP32-S3、MCPWM、`UCC27624DGN` 和位于用户交互板的 comparator/latch/permit 实现编写；方案 A/C 的对应硬件和端口差异见本节说明及 [mcu-a.md](mcu-a.md) 3.8、3.11 节。
 
 ### 7.2 卡死脉冲
 
-正常焊接只能由 GPIO39 的 MCPWM timer/operator/event 产生，禁止直接写 GPIO39 拉高形成焊接脉冲。MCPWM one-shot/事件结束负责正常脉宽；`DRIVER_EN_SAFE`、UCC27624 UVLO、四路 EN 下拉和外部 fault latch 提供独立的硬件关闭条件。
+正常焊接只能由 GPIO39/GPIO15 的 MCPWM timer/operator/event 产生 `WELD_PWM_A/B`，禁止直接写 GPIO 拉高形成焊接脉冲。联动模式两路使用同一 MCPWM 时间基准并配置相同动作，独立模式可分别配置；MCPWM one-shot/事件结束负责正常脉宽，`DRIVER_EN_SAFE`、UCC27624 UVLO、ENA/ENB 下拉和外部 fault latch 提供独立的硬件关闭条件。
 
 | 层 | 机制 | 覆盖 |
 | --- | --- | --- |
 | 1 | MCPWM 硬件 timer/operator/one-shot | 任务跑飞时正常波形仍按配置结束 |
 | 2 | ESP32 watchdog reset | 固件死循环，复位后 GPIO40 请求撤销 |
-| 3 | `DRIVER_EN_SAFE` 外部下拉与 UCC27624 EN 下拉 | MCU 无电、GPIO 高阻、下载或 latch 高阻时 driver 关闭 |
-| 4 | TLV3501 → permit → UCC27624 EN | 过流时不经固件直接关闭 |
+| 3 | `DRIVER_EN_SAFE` 外部下拉与 UCC27624 EN 下拉 | 用户交互板无电/未连接、GPIO 高阻、下载或 latch 高阻时 driver 关闭 |
+| 4 | 用户交互板 LM393DGKR → SN74LVC1G11DCKR → `DRIVER_EN_SAFE` → 功率板 UCC27624 EN | 过流时不经固件直接关闭 |
 | 5 | GPIO42 → MCPWM FAULT0 OST | 二级封锁和故障记录 |
 
 MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门狗不是主安全链路。
 
 ### 7.3 栅极驱动使能
 
-| 状态 | GPIO39 `WELD_PWM` | GPIO40 `DRIVER_EN_REQ` | 结果 |
+| 状态 | GPIO39/GPIO15 `WELD_PWM_A/B` | GPIO40 `DRIVER_EN_REQ` | 结果 |
 | --- | --- | --- | --- |
 | ESP32 正常、联锁通过 | MCPWM 硬件输出 | 高 | UCC27624 允许按波形驱动 |
 | SAFE/CHECK/COOLDOWN | 低 | 低 | `DRIVER_EN_SAFE=0` |
 | MCU 复位/掉电 | 高阻或低 | 外部下拉 | permit 关闭，UCC27624 EN 低 |
-| 外部过流 | 可能仍有输入 | 不论请求 | TLV3501 直接撤销 permit，latch 保持 |
-| GATE_VCC UVLO | 不定 | 不论请求 | UCC27624 输出内部保持低 |
+| 外部过流 | 可能仍有输入 | 不论请求 | 用户交互板 LM393DGKR 直接撤销 `DRIVER_EN_SAFE`，功率板 EN 关闭，latch 保持 |
+| UCC27624 VDD/VBUS UVLO | 不定 | 不论请求 | UCC27624 输出内部保持低 |
 
 ### 7.4 MOSFET 短路
 
-**无法用现有接触电平电路检测。** 原因是关断时漏极被 `R_sense` 拉到 0 V，MOSFET 短路后漏极仍可能是 0 V，两者电平相同。后果是电容经焊针持续放电，约 14.4 kJ 可能在几秒内释放。
+**无法用现有接触电平电路检测。** 原因是关断时漏极被 `R_DRAIN_DET` 拉到 0 V，MOSFET 短路后漏极仍可能是 0 V，两者电平相同。后果是电容经焊针持续放电，约 14.4 kJ 可能在几秒内释放。
 
 缓解措施：
 
@@ -326,7 +348,7 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 
 | 要求 | 原因 |
 | --- | --- |
-| `R_sense` 靠近漏极铜箔 | 缩短检测路径 |
+| `R_DRAIN_DET` 靠近漏极铜箔 | 缩短检测路径 |
 | 接触分压网络远离栅极回路 | 避免 $di/dt$ 干扰 |
 | 检测走线与功率走线分开 | 保持四线检测原则 |
 | 分压后加 100 nF 滤波 | 抑制开关噪声 |
@@ -352,14 +374,14 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 | 去抖 | 示波器看 GPIO5/状态机 | 无误触发 |
 | 倒计时 | 秒表测接触到放电 | 3±0.2 s |
 | 倒计时取消 | 接触中途抬起 | 不放电，蜂鸣器停 |
-| fault 主链路 | 注入 TLV3501 过流阶跃 | `DRIVER_EN_SAFE` 直接关闭，不依赖 CPU |
+| fault 主链路 | 注入 `HALL_OC` 过流阶跃（或等效 comparator 输入） | 用户交互板撤销 `DRIVER_EN_SAFE`，功率板 UCC27624 EN 关闭，不依赖 CPU |
 | fault latch | 过流后撤销请求、恢复 comparator、GPIO41 清除 | 未清除前始终关闭，清除顺序正确 |
 | MCPWM fault | GPIO42 低有效 fault | OST/force-low，故障记录正确 |
 | 冷却 | 持续压住工件 | 只放电一次 |
 | 上电互锁 | 先压住再上电 | 不放电 |
 | 低电压联锁 | 电容放到 3.5 V | 拒绝放电 |
-| 脉宽精度 | 示波器测 GPIO39、gate，10 个设定值 | 误差 <2% 起始目标 |
-| 默认关闭（方案 B） | ESP32 无电、reset、brownout、下载、GATE UVLO | 所有已装配栅极输出低，permit 低 |
+| 脉宽精度 | 示波器测 GPIO39/GPIO15、`WELD_PWM_A/B` 与 gate，10 个设定值 | 误差 <2% 起始目标；联动模式两路同相 |
+| 默认关闭（方案 B） | ESP32 无电、reset、brownout、下载、UCC27624 VDD/VBUS UVLO | 所有已装配栅极输出低，permit 低 |
 | 过温 | 热风加热 NTC | >80 ℃ 拒绝放电 |
 | watchdog | 断点停住状态任务 | 请求撤销且 driver permit 关闭 |
 

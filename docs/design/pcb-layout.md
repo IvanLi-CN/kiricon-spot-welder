@@ -132,13 +132,13 @@ INA240 的两个输入必须 Kelvin 接到：
 
 ### 4.4 双 PCB 布局
 
-本节中的 MCU PCB、ESP32 GPIO 和 MCU↔功率板控制信号分配只适用于方案 B。方案 A 将 CH32M030 放在功率/控制板，用户交互板通过 UART 连接 ESP32-C3；USB-C 座、D+/D− 和 CC 都在 CH32 所在的功率/控制板，不跨板排线。板卡边界见 [mcu-a.md](mcu-a.md)；不得把本节的 ESP32-S3 引脚表当作方案 A 接口。TLV3501、OC_REF 分压、SN74LVC2G00 和 SN74LVC2G08 的放置与“本地闭环”仅适用于方案 B 装配；方案 A/C 不装配这些器件，过流关断由 CH32M030 片上 CMP2→TIM1 完成，若共用 PCB 保留其焊盘必须标注 DNI。
+本节中的 MCU PCB、ESP32 GPIO 和 MCU↔功率板控制信号分配只适用于方案 B。方案 A 将 CH32M030 放在功率/控制板，用户交互板通过 UART 连接 ESP32-C3；USB-C 座、D+/D− 和 CC 都在 CH32 所在的功率/控制板，不跨板排线。板卡边界见 [mcu-a.md](mcu-a.md)；不得把本节的 ESP32-S3 引脚表当作方案 A 接口。方案 B 的 LM393DGKR、Hall 平均/分压网络、OC_REF/HALL_LOW_REF 分压、SN74LVC1G00DBVR ×2 和 SN74LVC1G11DCKR 位于用户交互板；功率板不再放置这些保护器件。方案 A/C 不装配这些器件，过流关断由 CH32M030 片上 CMP2→TIM1 完成。
 
-INA240A1、输入分压电阻和输入滤波器放在功率 MOSFET PCB 上，不放在 MCU PCB 或板对板连接器另一侧。TLV3501、OC_REF 分压、SN74LVC2G00 和 SN74LVC2G08 也放在功率 PCB 上，分别靠近 INA240 输出和 UCC27624 的 EN 许可输入；过流主关断保持在功率板本地闭环。原始 WELD_DRAIN、功率源极 Kelvin、分压高阻节点、OC_REF 和 INA240 IN+/IN− 走线均不得通过板对板排针。
+INA240A1、输入分压电阻和输入滤波器放在功率 MOSFET PCB 上，不放在用户交互板或板对板连接器另一侧。`LM393DGKR`、`H1_OUT/H2_OUT` 的 1.00 kΩ/1.00 kΩ 平均网络、`HALL_ISENSE` 的 100 kΩ/100 kΩ 输入衰减、`OC_REF`/`HALL_LOW_REF` 分压、10 kΩ `OC_GOOD` 上拉、UOC2A/UOC2B（SN74LVC1G00DBVR ×2）和 UOC3 SN74LVC1G11DCKR 放在用户交互板；`DRV5055A4` 夹具位于焊笔线上，不在功率板。`DRIVER_EN_SAFE` 从用户交互板经板对板送到功率板 UCC27624 EN。原始 WELD_DRAIN、功率源极 Kelvin、未缓冲的高压/高阻节点和 INA240 IN+/IN− 走线均不得通过板对板排针；`OC_REF` 和 `HALL_LOW_REF` 在用户交互板本地产生。
 
-在功率 PCB 上，INA240 输出分成两个本地/跨板分支：短支路直接送 TLV3501 `+IN` 作为 `OC_SENSE`，另一路作为 `ISENSE_AMP` 经板对板连接器送 ESP32 GPIO1/ADC1_CH0。比较器输出 `OC_GOOD` 在本地进入 permit 与 latch；只有锁存后的 `OC_FAULT_MON` 送 MCU GPIO42/MCPWM FAULT0。
+在功率 PCB 上，INA240 输出只作为 `ISENSE_AMP` 经板对板连接器送用户交互板 ESP32 GPIO1/ADC1_CH0。`DRV5055A4` 夹具通过 `3V3`、`GND`、`H1_OUT`、`H2_OUT` 线束接用户交互板，在用户交互板完成 1.00 kΩ/1.00 kΩ 平均得到 `HALL_ISENSE`；一路经 0 Ω/DNI 作为 GPIO1 的备选测量输入，另一路经 100 kΩ/100 kΩ 衰减送 `LM393DGKR A −IN`。`LM393DGKR B` 用 `HALL_LOW_REF` 监测夹具未连接/低电平失效；A/B 输出并接形成 `OC_GOOD`，在用户交互板本地进入 permit 与 latch。锁存后的 `OC_FAULT_MON` 接 ESP32 GPIO42/MCPWM FAULT0，`DRIVER_EN_SAFE` 经板对板送功率板 UCC27624 EN。
 
-板对板排针只传输功率板到 MCU 板的 ISENSE_AMP、OC_FAULT_MON、AGND_SENSE，以及 MCU 板到功率板的 WELD_PWM、DRIVER_EN_REQ、FAULT_CLEAR_N、3V3_CTRL 和控制地；每条信号安排相邻地回流针脚。INA240 输出到 MCU ADC 的可选 RC 和串联电阻放在 MCU PCB、靠近 GPIO1/ADC1_CH0；INA240 的电源去耦放在功率 PCB、靠近 VS 引脚。功率板上的输入网络应按“Kelvin 取样点 → 对称输入分压 → INA240 输入滤波 → INA240”顺序布置，避免输入差分对跨越高电流铜排、栅极走线或续流回路。
+板对板排针传输的网络以 [板对板连接器网络](board-to-board.md) 为准：`3V3` 从功率板 TPS62933DRLR 送至用户交互板；用户交互板只有一张 `GND` 地网，模拟回流与数字/射频回流在布局上分区并在连接器/ADC 附近单点汇合；板对板只传 `GND`，功率板端接 `GND_STAR`，不另传 `AGND`。INA240 输出到用户交互板 ADC 的可选 RC 和串联电阻放在用户交互板、靠近 GPIO1/ADC1_CH0；INA240 的电源去耦放在功率 PCB、靠近 VS 引脚。功率板上的输入网络应按“Kelvin 取样点 → 对称输入分压 → INA240 输入滤波 → INA240”顺序布置，避免输入差分对跨越高电流铜排、栅极走线或续流回路。
 
 ## 5. 栅极回路
 

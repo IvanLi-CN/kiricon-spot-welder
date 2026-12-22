@@ -89,7 +89,7 @@ VSO / VS1..VS3 ──► GND_PWR（高侧不用）
 
 数据手册内部为三级 LDO：`VHV → VDD8 → VDD33 → 内核`；外部给 `VDD33` 供 3.3 V 是该手册允许的可选方式，但必须满足 `VDD33 ≤ VDD8 ≤ VHV`。`VDD8_SEL=01`（8.0 V，7.8–8.2 V）要求 `VHV ≥ 8.8 V`；`VDD8_SEL=00`（5.0 V）要求 `VHV ≥ 5.8 V`。本方案焊 MOSFET 选 8 V 档，因为 `VGS = VDD8`，否则 `RDS(on)` 和均流风险变大。
 
-设计要点：`VDD33` 接系统 `3V3`；`VDD8` 由内部 LDO 从 `VHV` 产生，不得与 `3V3` 或外部 10 V 轨短接；`VHV` 取自 USB-C VBUS。USB 拔出时 `VHV` 与系统 `3V3` 掉电，不能靠余电点火；VBUS 未协商到 9 V 以上时 `VDD8` 达不到 8 V，**焊接必须在软件联锁中禁止**，只能充电或显示。若产品要求拔线后从电容组余电焊接，`VHV` 必须改接电容组且增加 ≥ 4 V 升压，这不属于当前设计。
+设计要点：`VDD33` 接系统 `3V3`；`VDD8` 由内部 LDO 从 `VHV` 产生，不得与 `3V3` 短接；`VHV` 取自 USB-C VBUS。USB 拔出时 `VHV` 与系统 `3V3` 掉电，不能靠余电点火；VBUS 低于约 8.8 V 时 `VDD8` 达不到 8 V（与是否经过 PD 协商无关；非 PD 12 V 直接输入只要 VBUS 足够即可），**焊接必须在软件联锁中禁止**，只能充电或显示。
 
 热预算：高压 LDO 的功耗为 $(VHV - VDD8) \times I_{VDD8}$，其中 $I_{VDD8}$ 主要是预驱开关电荷，单次脉冲 460 nC×2 路；在 12 V VBUS、8 V VDD8 下，即使按 1 kHz 连续满幅开关，平均电流也只 mA 级，温升可忽略。若长时间高压待机导致芯片发热，先降低 `VDD8_SEL` 而不是外部串阻。CH32M030 的 ADC 参考就是 `VDD33`，满量程随 3.3 V 轨波动，去耦必须就近放置。
 
@@ -177,7 +177,7 @@ CH32 PB5 / RX ◄─ 100 Ω ── 排线 ◄── ESP32-C3 GPIO21 / TX
 每根信号线：低电容 ESD 到 GND
 ```
 
-100 Ω 串联电阻限制边沿和回灌电流，两端都是 3.3 V 电平，不需要电平转换。
+100 Ω 串联电阻限制边沿和回灌电流，两端都是 3.3 V 电平，不需要电平转换。完整板对板连接器网络表见 [板对板连接器网络](board-to-board.md)；方案 A 只跨板 `CH32_UART_TX`、`CH32_UART_RX`、`3V3` 和 `GND`。
 
 `PB0/PB1` 被 USBFS 占用，`PA2/PA3` 保留给 SDI，因此 UART 使用 `UART1_RM=010` 的 `PB6/PB5`，同时保留 USB 和两线 SDI。`PB5/PB6` 同时是外部高速晶振 `XI/XO`，本方案不接外部 HSE，系统时钟由内部 HSI/PLL 提供，USB/USB-PD 的时钟精度和稳定性列入验收。该重映射的硬件流控脚为 `CTS=PA2`、`RTS=PA4`，分别与 SDI 和 `MID_V_SENSE` 冲突，因此固件只启用 TX/RX 并关闭 UART 硬件流控。UART 是控制平面，不是安全关断链路；协议和超时见第 7 节。板间排线不得把 UART 线与高 `di/dt` 功率回路平行长距离布置。
 
@@ -248,7 +248,7 @@ Vin ── Rtop ──┬── Rbottom ── AGND
 | 功能 | 引脚 | 设计 | 注意点 |
 | --- | --- | --- | --- |
 | 温度采样 `NTC_SENSE` | `PA14` pin 3 / `ADC_IN9` | 10 kΩ 上拉到 `3V3`，10 kΩ B=3950 NTC 到 `AGND`；25 °C 1.65 V，80 °C 0.372 V，−40 °C 3.22 V | 芯片没有可读的内部温度传感器；NTC 开路按饱和故障处理；上拉电阻用 1%；固件保持 `ISP1_SEL_IO=0`、`QDET1_EN=0`，使 `ADC_IN9` 选 PA14 引脚 |
-| 接触检测 `CONTACT_SENSE` | `PA7` pin 30 / `ADC_IN2` | 47 kΩ / 43 kΩ 分压，5.9 V → 2.819 V | 焊笔与工件接触确认，不是电流测量；阈值 1.0 V 对应漏极约 2.1 V，与 100 kΩ 下拉兼容 |
+| 接触检测 `CH32_CONTACT_SENSE` | `PA7` pin 30 / `ADC_IN2` | 47 kΩ / 43 kΩ 分压，5.9 V → 2.819 V | 焊笔与工件接触确认，不是电流测量；阈值 1.0 V 对应漏极约 2.1 V，与 100 kΩ 下拉兼容 |
 
 拓扑：
 
@@ -294,7 +294,7 @@ CMP2（N 端：内部 4-bit DAC）──► TIM1 刹车输入（由 CMP2_BK_EN=1
 
 驱动计算：单管 $Q_g\approx230\text{ nC}$，每组两只并联约 460 nC；按 MV 输出典型源电流 50 mA、灌电流 110 mA，开通 $460\text{ n}/50\text{ m}\approx9.2\ \mu\text{s}$，关断 $\approx4.2\ \mu\text{s}$。2.2 Ω 栅极电阻在 50 mA 下只降 0.11 V，不决定开关速度，作用是阻尼振铃和抑制组内不均流；真正的速度由 CH32 预驱电流能力决定。
 
-设计：`TIM1` 用 `CH1N/CH2N` 在 `PB8/PB10` 产生两路低边栅极控制波形，`CC1NE/CC2NE=1`，单次预焊、间隔和主焊事件由硬件定时器产生，不使用任务延时。`TIM1_BDTR` 配置 `BKE=1`、`BKP=1`（高有效）、`AOE=0`、`OIS1N=OIS2N=0`；刹车时 `MOE` 异步清零，`GATE_A/GATE_B` 强制为低，且不会在下一个更新事件自动重开。`AFIO_PCFR1.TIM1_RM=000` 把外部 BKIN 映射到未键合 `PA15`，并配置 `PA15` 内部下拉，避免浮空误触发；`PA13` 用作 `CHARGE_REQ`，不得映射到 TIM1 BKIN。刹车只由 `CMP2` 经 `CMP2_BK_EN=1` 使能的片内通路触发。
+设计：`TIM1` 用 `CH1N/CH2N` 在 `PB8/PB10` 产生两路低边栅极控制波形，`CC1NE/CC2NE=1`，单次预焊、间隔和主焊事件由硬件定时器产生，不使用任务延时。`TIM1_BDTR` 配置 `BKE=1`、`BKP=1`（高有效）、`AOE=0`、`OIS1N=OIS2N=0`；刹车时 `MOE` 异步清零，`GATE_A/GATE_B` 强制为低，且不会在下一个更新事件自动重开。`BKE=1` 用于使能 `TIM1` 刹车功能，供 `CMP2_BK_EN=1` 的片内通路使用；外部 `TIM1_BKIN` 不引出，`AFIO_PCFR1.TIM1_RM=000` 只把外部 BKIN 的 mux 落在未键合 `PA15` 并配置内部下拉，防止浮空误触发，这不是引脚分配，也不形成 `TIM1_BKIN_EXT` 网络。`PA13` 用作 `CHARGE_REQ`，不得映射到 `TIM1` BKIN。刹车只由 `CMP2` 经 `CMP2_BK_EN=1` 使能的片内通路触发。
 
 过流刹车只使用 CH32M030 片上资源：`ISP_CTLR` 配置 `ISP1_EN=1`、`ISP1_NSEL=1`（负端 VSS）、`ISP1_GAIN=00`（×4）、`ISP1_VFBIAS=0`（0.55 V）、`ISP1_SEL_IO=0`（不占用 `ADC_IN9`，`PA14` 仍作 NTC 输入）；`QII_CFGR` 配置 `QII2_AE=1`、`QII2_CHPSEL=10`（P 端 ISP1 输出）、`QII2_CHNSEL=10`（N 端内部 4-bit DAC）、`QII2_DACEN=1`；`CMP_CTLR.CMP2_BK_EN=1` 把 `CMP2` 输出在片内接到 TIM1 刹车输入。不装配外部 comparator、故障锁存器或 driver permit 器件，也不经过 `PA13`；`PA13` 已分配为 `CHARGE_REQ`。`CMP3` 不使用。
 
@@ -368,7 +368,7 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | 27 | PB0 | `USB_DP` | USBFS `UDP`，接 USB-C D+ | 串联匹配电阻/ESD，按 USB 差分规则布线 |
 | 28 | PB1 | `USB_DM` | USBFS `UDM`，接 USB-C D− | 串联匹配电阻/ESD，按 USB 差分规则布线 |
 | 29 | PA4 | `MID_V_SENSE` | `ADC_IN5` | 分压/RC 后输入；与 PA6 内部短接，PA6 不单独使用 |
-| 30 | PA7 | `CONTACT_SENSE` | `ADC_IN2` | 分压/RC 后输入 |
+| 30 | PA7 | `CH32_CONTACT_SENSE` | `ADC_IN2` | 分压/RC 后输入 |
 | 31 | PA8 | `ISENSE_AMP` | `ADC_IN7` / `ISN1`，外部 INA240 输出 | 单端 ADC 采样；`ISP1_NSEL=VSS`，PA8 不接 OPA3 负端 |
 | 32 | ISP1 | `ISENSE_CMP` | ISP1 正输入，接 INA240 经 47 kΩ/10 kΩ 衰减 | 与 `PA8` 同源；OPA3 ×4、VF=0.55 V → `CMP2_P` |
 | EP | GND | `GND` | 裸露焊盘 | 接地并按功率/模拟回流规则布局 |
@@ -380,8 +380,8 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | MCU 输出 | `PA13`（QFN32 pin 2）推挽输出 `CHARGE_REQ`，高有效；10 kΩ 下拉，复位/高阻默认不请求 |
 | 去向 | 经静态装配选择接到共用 `CHARGE_REQ` 网络，送 74LVC08APW pin 5（2B） |
 | 静态选择 | 方案 A/C 由 CH32 `PA13` 驱动；方案 B 由 ESP32-S3 `GPIO14` 驱动；未选方案通过 DNI/0 Ω 隔离，禁止同时驱动 |
-| 逻辑 | `CELLS_OK = CELL1_OV_N AND CELL2_OV_N`；`CHARGE_OK = CELLS_OK AND CHARGE_REQ`；`CHARGE_OK` 分别缓冲驱动 TPS2553 EN（高有效）和 BQ25792 CE 接口级（低有效，需反相） |
-| 复位/掉电 | PA13 外部 10 kΩ 下拉，CH32 复位或掉电时 `CHARGE_REQ=0`。74LVC08 无供电时自身输出高阻，BQ25792 CE 与 TPS2553 EN 的默认关闭必须由后级反相/偏置网络保证，原理图必须明确该网络；首板验收必须测 3V3 掉电与 brownout 时 CE/EN 均保持关闭 |
+| 逻辑 | `CELLS_OK = CELL1_OV_N AND CELL2_OV_N`；`CHARGE_OK = CELLS_OK AND CHARGE_REQ`；`CHARGE_OK` 分别缓冲驱动 TPS2553 EN（高有效）和 `BQ_CE_DRV`；`BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动 BQ25792 CE（低有效），完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2 |
+| 复位/掉电 | PA13 外部 10 kΩ 下拉，CH32 复位或掉电时 `CHARGE_REQ=0`。74LVC08 无供电时自身输出高阻，BQ25792 CE 由 Q_CE 反相级的 R_CE_PU 上拉至 REGN、R_CE_BPD 下拉 Q_CE 栅极，默认保持高；TPS2553 EN 默认关闭。完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2；首板验收必须测 3V3 掉电与 brownout 时 CE/EN 均保持关闭 |
 | 固件 | 禁止用 I²C 单独绕过硬件许可开启充电；`CHARGE_REQ` 只能在 VBUS、BQ25792 配置、单体与温度检查通过后置高 |
 | 过压状态采集 | 当前 CH32 引脚预算未分配 `CELL1_OV_N`/`CELL2_OV_N` 输入；方案 A/C 仅依赖 74LVC08APW 硬件许可切断充电，不能由 MCU 区分单体故障身份。若需显示或记录故障身份，必须在后续修订中增加输入或独立采集器件 |
 
@@ -442,8 +442,8 @@ ESP32-C3 使用 QFN32 原始芯片 pad 编号。改用模组时，GPIO 分配不
 
 | 引脚 | 网络 | 用途 |
 | --- | --- | --- |
-| `GPIO20` pin 27 | `UART_CH32_RX` | UART1 RX（GPIO matrix） |
-| `GPIO21` pin 28 | `UART_CH32_TX` | UART1 TX（GPIO matrix） |
+| `GPIO20` pin 27 | `CH32_UART_TX` | UART1 RX（GPIO matrix），接 CH32 PB6 |
+| `GPIO21` pin 28 | `CH32_UART_RX` | UART1 TX（GPIO matrix），接 CH32 PB5 |
 
 设计：经 GPIO matrix 映射到 UART1，与 CH32M030 的 `PB6/PB5` 交叉连接，兼作 ESP32-C3 下载串口。
 
@@ -475,8 +475,8 @@ GPIO2 由 `LCD_DC` 上拉保持高；GPIO8 由蜂鸣器低有效电路上拉保�
 | GPIO10 | 16 | `LCD_CS_N` | SPI2 CS0 | 10 kΩ 上拉，复位不选屏 |
 | GPIO18 | 25 | `NC` | 不连接 USB-C | ESP32-C3 不承担通用 USB；NC，不接外部电路 |
 | GPIO19 | 26 | `NC` | 不连接 USB-C | ESP32-C3 不承担通用 USB；NC，不接外部电路 |
-| GPIO20 | 27 | `UART_CH32_RX` | UART1 RX（GPIO matrix） | 替代 UART0 下载串口；串联电阻/ESD |
-| GPIO21 | 28 | `UART_CH32_TX` | UART1 TX（GPIO matrix） | 替代 UART0 下载串口；串联电阻/ESD |
+| GPIO20 | 27 | `CH32_UART_TX` | UART1 RX（GPIO matrix），接 CH32 PB6 | 替代 UART0 下载串口；串联电阻/ESD |
+| GPIO21 | 28 | `CH32_UART_RX` | UART1 TX（GPIO matrix），接 CH32 PB5 | 替代 UART0 下载串口；串联电阻/ESD |
 
 ## 5. 保护与联锁
 
@@ -502,7 +502,7 @@ INA240 OUT ── 47 kΩ/10 kΩ ──► ISP1/OPA3（×4）──► CMP2_P
 - 故障锁存由软件完成：`AOE=0` 保证刹车后不自动重开，但故障记录依赖软件读取 `BIF` 并保存；
 - 每个脉冲的起始 blanking 窗口和末段撤防窗口内没有比较器保护，窗口长度必须在 SOA 与最坏电流上升速率下核算。
 
-共用功率板必须为两套栅极分配提供互斥装配：方案 A 将 Q1/Q2 的独立栅极电阻接到 `GATE_A`、Q3/Q4 接到 `GATE_B`，并使用 CH32 片上 `CMP2 → TIM1` 刹车；方案 B 保持 `UCC27624DGN` 四路输出分别接到 Q1–Q4，并使用功率板上的 `TLV3501 → 锁存 → permit → UCC27624 EN` 硬件链路。两套栅极网络通过 DNI/`0 Ω` 选择，不得同时连接，也不得让未装配方案的驱动器输出与另一方案并联。方案 A 原理图不装配 `UCC27624DGN`、`FUSB302B`、`TLV3501`、`SN74LVC2G00`、`SN74LVC2G08`。
+共用功率板必须为两套栅极分配提供互斥装配：方案 A/C 将 Q1/Q2 的独立栅极电阻接到 `GATE_A`、Q3/Q4 接到 `GATE_B`，并使用 CH32 片上 `CMP2 → TIM1` 刹车；方案 B 保持单颗 `UCC27624DGN` 的双通道输出，OUTA 经独立 Rg 接 Q1/Q2，OUTB 经独立 Rg 接 Q3/Q4，并使用用户交互板上的 `LM393DGKR → 锁存 → permit → DRIVER_EN_SAFE → UCC27624 EN` 硬件链路。两套栅极网络通过 DNI/`0 Ω` 选择，不得同时连接，也不得让未装配方案的驱动器输出与另一方案并联。方案 A/C 原理图不装配 `UCC27624DGN`、`FUSB302B`、`LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`；方案 B 的功率板不再放置 `LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`。
 
 ## 6. 采样与定时器要求
 
