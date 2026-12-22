@@ -18,8 +18,8 @@ flowchart LR
   PROT -->|OC_FAULT_MON| MCU
   HALL["焊笔线夹具<br/>DRV5055A4 ×2"] --> PROT
   DRV --> SW
-  MCU -->|I²C| CHG
-  MCU -->|I²C + INT_N| PD["FUSB302B<br/>PD PHY"]
+  MCU -->|I²C + CHG_INT| CHG
+  MCU -->|I²C| PD["CH224Q<br/>PD sink"]
   PD --> IN_USB
   SW --> PEN["焊笔 60 cm / 25 mm²"]
   PEN --> WORK["镍带 / 复合带"]

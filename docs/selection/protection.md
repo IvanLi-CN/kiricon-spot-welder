@@ -1,5 +1,7 @@
 # 保护芯片选型
 
+本文只覆盖超级电容单体过压保护与均衡；VBUS 输入 eFuse 和 TVS 的选型见 [input-protection.md](input-protection.md)。
+
 ## 1. 候选
 
 | 项 | BW6101 | **BW6103** | BQ33100（TI） | 分立比较器 |

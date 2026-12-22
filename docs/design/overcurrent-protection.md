@@ -6,7 +6,7 @@
 
 方案 B 的过流保护位于用户交互板：`DRV5055A4` 霍尔夹具输入、`HALL_ISENSE` 平均/分压、`LM393DGKR`、`UMW SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`。`DRIVER_EN_SAFE` 由用户交互板跨板送到功率板 `UCC27624` 的 `ENA/ENB`；功率板不再放置 `LM393DGKR`、锁存器或 permit 与门。主关断链路不经过 ESP32-S3 ADC、I²C 或 RTOS；ESP32-S3 只发出 `DRIVER_EN_REQ`、`FAULT_CLEAR_N`、两路 PWM，并读取 `OC_FAULT_MON`。`INA240A1` 保留在功率板作为主电流测量，不参与本保护比较器。
 
-保护链的模拟参考和本地逻辑参考统一为用户交互板唯一地网 `GND`：`LM393DGKR`、Hall 分压/平均网络、`OC_REF`、`HALL_LOW_REF`、`UOC2A/UOC2B` 和 `UOC3` 的 GND 都接 `GND`。ESP32 与保护链共用同一 `GND`，不得在用户交互板另建 `AGND` 网络；布局上模拟回流与数字/射频回流分区，并在板对板连接器/ADC 附近单点汇合。板对板连接器只传 `GND`，在功率板端接 `GND_STAR`。ESP32 与保护链之间的 `DRIVER_EN_REQ`、`FAULT_CLEAR_N`、`OC_FAULT_MON` 按 3.3 V 单端逻辑处理，入口各串 100 Ω，布局上远离 Hall 模拟输入。
+保护链的模拟参考和本地逻辑参考统一为用户交互板唯一地网 `GND`：`LM393DGKR`、Hall 分压/平均网络、`OC_REF`、`HALL_LOW_REF`、`UOC2A/UOC2B` 和 `UOC3` 的 GND 都接 `GND`。ESP32 与保护链共用同一 `GND`，不得在用户交互板另建 `AGND` 网络；布局上模拟回流与数字/射频回流分区，并在板对板连接器/ADC 附近单点汇合。板对板连接器只传 `GND`，在功率板端接 `GND`。ESP32 与保护链之间的 `DRIVER_EN_REQ`、`FAULT_CLEAR_N`、`OC_FAULT_MON` 按 3.3 V 单端逻辑处理，入口各串 100 Ω，布局上远离 Hall 模拟输入。
 
 ## 2. 拓扑
 
@@ -127,7 +127,7 @@ DRIVER_EN_SAFE = DRIVER_EN_REQ AND OC_GOOD AND OC_LATCH_OK
 
 `OC_GOOD` 只表示当前瞬时没有过流且 Hall 通道有效，`OC_LATCH_OK` 只表示历史上没有未清除的过流故障；两者都不表示固件当前请求焊接。不能把 `OC_LATCH_OK` 单独接到 `ENA/ENB`：上电时交叉 NAND 可能停在任一稳定态；清除脉冲会自动恢复驱动许可；固件未初始化、处于 SAFE 或 PWM 尚未配置时，锁存器仍可能输出高电平。`DRIVER_EN_REQ` 因此必须是独立的、默认低的显式请求。
 
-`DRIVER_EN_SAFE` 在用户交互板生成后，经板对板连接器送到功率板，同时连接 `UCC27624` 的 `ENA/ENB`；两个 EN 引脚各放置 `10 kΩ` 外部下拉到 UCC27624 的本地地 `GND_KELVIN`，保证用户交互板无电、未连接或高阻时关闭。GPIO40 只是本地请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、状态机确认安全后才输出低脉冲清除锁存；清除后读取 GPIO42，若仍为低不得重试。GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
+`DRIVER_EN_SAFE` 在用户交互板生成后，经板对板连接器送到功率板，同时连接 `UCC27624` 的 `ENA/ENB`；两个 EN 引脚各放置 `10 kΩ` 外部下拉到 UCC27624 的本地地 `GND`，保证用户交互板无电、未连接或高阻时关闭。GPIO40 只是本地请求；GPIO41 只有在 MCPWM 已停止、GPIO40 已撤销、状态机确认安全后才输出低脉冲清除锁存；清除后读取 GPIO42，若仍为低不得重试。GPIO42 只观察锁存后的持续低有效故障，不接 comparator 的窄原始脉冲。
 
 板对板连接器只保留 `DRIVER_EN_SAFE` 这一条保护许可跨板；`DRIVER_EN_REQ`、`FAULT_CLEAR_N`、`OC_FAULT_MON`、`OC_GOOD`、`OC_LATCH_OK` 均在用户交互板本地。功率板不再放置 `LM393DGKR`、`SN74LVC1G00DBVR`、`SN74LVC1G11DCKR` 或 `OC_REF`。
 

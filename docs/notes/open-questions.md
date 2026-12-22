@@ -51,11 +51,11 @@
 
 | 项 | 当前设计 | 验证方法 | 影响 |
 | --- | --- | --- | --- |
-| FUSB302B10MPX | I²C `0x24`，GPIO13 `INT_N` | 目标适配器 5/9/12 V PDO 实测 | PD 连接与地址 |
-| ESP32 PD policy | 尚未实现 | attach、capabilities、Request、Accept、PS_RDY、Hard Reset | 充电状态机 |
+| CH224Q | I²C `0x22/0x23`，`CFG1=24 kΩ` 默认 12 V；GPIO13 接 BQ25792 `CHG_INT` | 目标适配器 5/9/12 V 握手、默认 12 V 实测 | PD 连接与地址 |
+| CH224Q 状态读取 | 尚未实现 | 读取 `0x09`、`0x50`、`0x60–0x8F`，核对握手状态和档位 | 充电状态机 |
 | detach/Hard Reset | 尚未实测 | 充电中拔出、reset、重新协商 | 充电许可安全 |
-| VBUS 确认 | BQ25792 VBUS ADC（寄存器 0x35 / REG35_VBUS_ADC，1 mV/LSB）+ FUSB302B VBUS comparator | 请求档位后核对实际 VBUS；验证 CE=0/未充电时 ADC 可读 | 防止错误充电档 |
-| I²C/INT 恢复 | GPIO17/18 共用 BQ25792，FUSB `INT_N` 开漏上拉 | bus stuck、FIFO overflow、延迟中断注入 | 协议可恢复性 |
+| VBUS 确认 | BQ25792 VBUS ADC（寄存器 0x35 / REG35_VBUS_ADC，1 mV/LSB）+ CH224Q 协议状态 | 请求档位后核对实际 VBUS；验证 CE=0/未充电时 ADC 可读 | 防止错误充电档 |
+| I²C/INT 恢复 | GPIO17/18 共用 BQ25792/CH224Q；GPIO13 接 BQ25792 `CHG_INT` 开漏上拉 | bus stuck、CH224Q 无响应、延迟中断注入 | 协议可恢复性 |
 | 单体报警转换 | BW6103 LED→PC817C-S ×2（C1/C2 各一颗），输出 GPIO11/12 | 分别触发 C1/C2，测极性和掉电状态 | 硬件停充与故障身份 |
 | CE 反相级实测 | Q_CE（NX7002BKWX）拓扑已锁定在 [balancing-and-ovp.md](../design/balancing-and-ovp.md) §1.2；Q_CE 漏源压降、REGN 上拉和 3V3/VBUS 上下电顺序需首板实测 | 上电、掉电、报警、3V3 brownout | CE 默认高、不充电 |
 | 均衡电流 | 16 Ω / 2 W ×1–4 每节 | 以分流器测量 | 单体平衡与热 |
@@ -109,7 +109,7 @@
 2. 再验证 TPS62933DRLR、UCC27624 的上电、UVLO、负载瞬态和热。
 3. 单独注入 LM393 过流阶跃，确认 permit/latch/EN/gate 主链路不依赖 ESP32。
 4. 验证 GPIO1 ADC1 DMA、ADC1 慢速通道、INA240 blanking 与校准。
-5. 验证 FUSB302B PD attach/Request/Accept/PS_RDY/detach/Hard Reset 和 BQ25792 许可。
+5. 验证 CH224Q PD attach、默认 12 V、5/9/12 V 握手、detach/Hard Reset、BQ25792 许可和 `CHG_INT`。
 6. 最后做显示、背光、接触状态机和完整焊接工艺扫描。
 
 方案 B 的验证接口只以 [方案 B MCU 设计](../design/mcu-b.md) 和 [ADR 0001](../adr/0001-esp32-s3-mcu-migration.md) 为准；第 1 节为共用工艺项，第 2、6、7 节中的功率回路、电容和触发/安全条目为各装配共用，其余条目以方案 B 为主；方案 A 专属项见第 9 节，方案 C 专属项见第 10 节。
@@ -122,7 +122,7 @@
 | CH32 复位安全态 | K8U7 无外部 NRST；POR/电源监控/SDI/重启 | 上电、掉电、brownout、SDI 下载、watchdog 和软件复位测两路 gate-low | 防止功率级误导通 |
 | CH32 片上过流刹车 | `ISP1` 经 47 kΩ/10 kΩ 衰减 + 100 pF、OPA3 ×4 + 0.55 V 偏置 → `CMP2_P`，N=内部 4-bit DAC（0.2 V/档），`CMP2_BK_EN` 片内接 `TIM1` 刹车；`BKE=1`、`BKP=1`、`AOE=0`、`OIS=0`；`TIM1_RM=000` 映射外部 BKIN 到未键合 `PA15` 并配置内部下拉；`PA13` 为 `CHARGE_REQ` | 注入过流，测 `ISP1/OPA3/CMP2→TIM1→GATE_A/B` 延迟、OPA3 失调与阈值校准、初始 50 µs blanking 及撤防窗口、关断饱和不误触发、无自动重开、软件重新使能 | 方案 A 放电过流主关断（纯片上） |
 | CH32 ADC/定时器 | `PA8/ADC_IN7` 电流采样，`TIM2_CC1` 触发 | 焊窗口连续采样、DMA 丢点和能量积分 | 电流波形与计量 |
-| CH32 USB-PD | `USBPD0`，`PA0/PA1` CC，`PB4` VBUS | attach/detach、Source Capabilities、Request、Accept/PS_RDY、Hard Reset 和 VBUS 实测 | 方案 A 直接替代 FUSB302B 的可行性 |
+| CH32 USB-PD | `USBPD0`，`PA0/PA1` CC，`PB4` VBUS | attach/detach、Source Capabilities、Request、Accept/PS_RDY、Hard Reset 和 VBUS 实测 | 方案 A 使用 CH32 片上 USBPD0 的可行性 |
 | 方案 A UART | ESP32-C3 GPIO20/21 ↔ CH32 `PB6/PB5`（`UART1_RM=010`，关闭硬件流控），115200 8N1，CRC-16、100 ms 心跳、300 ms 超时 | 复位、掉电、单方启动和焊接干扰下收发与安全态 | 双 MCU 控制平面 |
 | 方案 A USB 与 SDI | CH32 USBFS `PB0/PB1` 接 USB-C `D+/D−`，Device/IAP；SDI `PA2/PA3` 保留 | 枚举、CDC 收发、USB IAP 下载；SDI 烧录/调试与 USB 同时可用 | CH32 固件升级、调试与数据通信 |
 | ESP32-C3 启动与下载 | GPIO2/8/9 绑带偏置，GPIO20/21 UART0 下载；GPIO18/19 不接通用 USB | 反复上电进入 SPI Boot；BOOT 拉低进入 Joint Download Boot | 固件烧录和恢复 |
