@@ -1,6 +1,6 @@
 # 保护芯片选型
 
-本文只覆盖超级电容单体过压保护与均衡；VBUS 输入 eFuse 和 TVS 的选型见 [input-protection.md](input-protection.md)。
+本文只覆盖超级电容单体过压保护与均衡；VBUS 输入 eFuse 的选型见 [input-protection.md](input-protection.md)。TVS 选型尚未单独收敛，不在本文范围。
 
 ## 1. 候选
 
@@ -21,15 +21,13 @@
 **选 BW6103，SEL 接 GND（2.95 V）。**
 
 
-### 2.1 已锁定的硬件充电许可逻辑
+### 2.1 已锁定的许可与报警器件
 
-保护逻辑 IC 已锁定为 **Nexperia 74LVC08APW（TSSOP-14）**，不是 `74LVC08AD`。它由 3V3 供电，四路二输入 AND 分配为：`CELL1_OV_N AND CELL2_OV_N → CELLS_OK`，`CELLS_OK AND CHARGE_REQ → CHARGE_OK`，`CHARGE_OK AND 3V3 → TPS2553_EN`，`CHARGE_OK AND 3V3 → BQ_CE_DRV`。`TPS2553_EN` 直接驱动 TPS2553 EN（高有效），`BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动 BQ25792 CE（低有效）；MCU 只提供一个 `CHARGE_REQ` 与故障状态采集，不能绕过单体故障停充。完整门级映射、引脚和 CE 反相拓扑见 [balancing-and-ovp.md](../design/balancing-and-ovp.md) §1.1–§1.2。原厂资料：[74LVC08A](https://assets.nexperia.com/documents/data-sheet/74LVC08A.pdf)。
-
-单体报警转换器件已锁定为 **UMW PC817C-S ×2（每节一颗，SOP-4 表贴）**。`C` 档 CTR 为 200%–400%，原厂测试条件 `IF=5 mA、VCE=5 V、Ta=25 °C`；`-S` 是 SOP-4 订货变体。引脚：1=A、2=K、3=光电晶体管 E、4=光电晶体管 C。原厂手册：[UMW PC817](https://www.umw-ic.com/pdf/PC817D-S)。报警 LED 限流电阻已锁定为每节 330 Ω、1%、0.125 W（按 `VDD_max=3.15 V`、`VF_max=1.4 V`、`IF≈5 mA` 计算）；全温度低电平余量与开路故障监测仍待验证。封装、型号和 RLED 值已锁定不代表电路已通过样机验证。
+保护逻辑 IC 锁定为 **Nexperia 74LVC08APW（TSSOP-14）**，单体报警转换器件锁定为 **UMW PC817C-S ×2（每节一颗，SOP-4 表贴）**。完整门级映射、引脚、电阻值和 CE 反相拓扑见 [balancing-and-ovp.md](../design/balancing-and-ovp.md) §1.1–§1.2。原厂资料：[74LVC08A](https://assets.nexperia.com/documents/data-sheet/74LVC08A.pdf)、[UMW PC817](https://www.umw-ic.com/pdf/PC817D-S)。
 
 1. **2.95 V 阈值匹配 3.0 V 单体**，正好落在工作点上。
 2. **专用芯片**：内置分压比较器 + 泄流管 + 报警输出，2 串只需 2 颗。
-3. **SOT23-5 封装**，2 串只需 2 颗，外围只剩分压与泄流电阻。
+3. **SOT23-5 封装**，2 串只需 2 颗，外围需求少。
 4. **报警脚可直接驱动电平转换**，实现不依赖 MCU 的硬件切断。
 5. 精度 ±1%，阈值离散 2.92–2.98 V。
 
@@ -58,6 +56,6 @@ BW6103 在本项目中承担：
 | 过压检测 | ✅ |
 | 过充报警 | ✅ |
 | 驱动外部均衡 MOS | ✅（IOUT） |
-| 泄流功率 | ❌ 由外部 16 Ω 阵列承担 |
+| 泄流功率 | ❌ 由外部泄流电阻阵列承担 |
 
 均衡的电流能力由外部电阻阵列决定，不由芯片决定。详见 [design/balancing-and-ovp.md](../design/balancing-and-ovp.md)。

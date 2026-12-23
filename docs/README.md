@@ -51,8 +51,8 @@
 | [mosfet.md](selection/mosfet.md) | 放电开关选型与并联计算 |
 | [freewheel-diode.md](selection/freewheel-diode.md) | 续流二极管选型与数量推导 |
 | [charger.md](selection/charger.md) | 充电芯片对比 |
-| [ldo.md](selection/ldo.md) | TPS62933DRLR 3V3 选型与验收 |
-| [gate-supply.md](selection/gate-supply.md) | 方案 B 栅极驱动直接使用 VBUS（12 V 标称 / 5 V 兼容）选择与验收 |
+| [ldo.md](selection/ldo.md) | TPS62933DRLR 3V3 选型 |
+| [gate-supply.md](selection/gate-supply.md) | 方案 B 栅极驱动直接使用 VBUS（12 V 标称 / 5 V 兼容）选型 |
 | [protection.md](selection/protection.md) | BW6103 过压保护器件对比 |
 | [input-protection.md](selection/input-protection.md) | TPS259470ARPWR VBUS eFuse 候选对比与锁定 |
 | [mcu-selection.md](selection/mcu-selection.md) | 方案 A/B/C MCU、外部器件和接口对比 |
@@ -76,7 +76,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [ADR 0001](adr/0001-esp32-s3-mcu-migration.md) | 方案 B 的 ESP32-S3、PD PHY、外部栅极驱动和保护边界 |
+| [ADR 0001](adr/0001-esp32-s3-mcu-migration.md) | 方案 B 的 ESP32-S3、PD sink（CH224Q）、外部栅极驱动和保护边界 |
 | [ADR 0002](adr/0002-dual-mcu-assembly-options.md) | 方案 A/B/C 的静态装配选择与共用安全边界 |
 
 ## 阅读顺序

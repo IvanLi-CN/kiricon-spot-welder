@@ -69,7 +69,7 @@ UCC27624 OUTB ── R_G3/R_G4 ───────→ Q3_GATE / Q4_GATE
 
 UCC27624 的 VDD 就近放置 10 µF + 100 nF 去耦，PowerPAD 按 TI layout 连接大面积地；VBUS 入口按 5 V 栅极充电瞬态实测补充 bulk。`UCC27624 VDD` 不从 ESP32 3V3、GPIO 或焊接储能母排取电。
 
-`WELD_PWM_A/B` 不要求外部下拉：UCC27624 的 INA/INB 内部已有 120 kΩ 下拉（数据手册 `RINx` 典型值），输入悬空或未偏置时输出保持低；ESP32-S3 的 GPIO15/GPIO39 复位时为高阻且无内部上拉，GPIO 漏电最大 50 nA 在 120 kΩ 上产生不超过 6 mV，远低于 UCC27624 的 `VINx_L` 最大值 1.2 V。EN 的 10 kΩ 外部下拉仍保留，因为 ENA/ENB 内部是约 200 kΩ 上拉，悬空会默认使能。
+`WELD_PWM_A/B` 不要求外部下拉：UCC27624 的 INA/INB 内部已有 120 kΩ 下拉（数据手册 `RINx` 典型值），输入悬空或未偏置时输出保持低。ESP32-S3 的 GPIO15 复位为高阻；GPIO39/MTCK 复位默认带约 45 kΩ 弱上拉，与 UCC27624 120 kΩ 下拉分压约 2.4 V，可能高于 `VINx_H` 最大值 2.3 V。因此复位期间 PWM 输入不一定为低，栅极驱动是否关闭由 EN 的 10 kΩ 外部下拉保证；ENA/ENB 内部约 200 kΩ 上拉，悬空会默认使能。若应用要求 PWM 输入本身在复位期间明确为低，则 GPIO39 需要外部下拉。
 
 ## 4. 原理图连接拓扑
 
@@ -108,7 +108,7 @@ HALL_ISENSE → 100 kΩ/100 kΩ → HALL_OC → LM393DGKR A −IN；HALL_ISENSE 
 
 其中 `x` 取 1–4。Q1–Q4 均为 [HYG006N04LS1TA](../selection/mosfet.md)，每只的 Pin 1 是栅极，Pin 2–3 只承担 Kelvin 栅极回流，Pin 4–8 是大电流源极，Tab 是漏极；不能把 Pin 2–3 与 Pin 4–8 的走线在器件外任意合并。四只 MOSFET 的漏极 Tab 必须全部接 `WELD_DRAIN`，四只功率源极 Pin 4–8 必须全部接 `GND`。
 
-功率板网表按实际原理图以 `GND` 为地网络；`AGND` 是 Layout 上的本地模拟回流分区，不作为必须的独立网表网络。`GND_KELVIN`、`GND_PWR`、`GND_STAR` 不是网络名。Q1–Q4 的 Pin 2–3 Kelvin 源极和 Pin 4–8 功率源极在网表里都属于 `GND`；布局上 Pin 2–3 的栅极/采样回流单独走线，在电容组负极/功率回流端单点汇入 GND，driver 去耦和栅极回路回流不沿大电流铜排回流。原理图不需要为它们拆出独立网络；若 PCB 工具需要约束单点，可在局部使用 net-tie，但网表仍是 `GND`。
+功率板网表按实际原理图以 `GND` 为地网络；`AGND` 是 Layout 上的本地模拟回流分区，不作为必须的独立网表网络。`GND_KELVIN`、`GND_PWR`、`GND_STAR` 不是网络名。Q1–Q4 的 Pin 2–3 Kelvin 源极和 Pin 4–8 功率源极在网表里都属于 `GND`；布局上 Pin 2–3 只作栅极回流，单独走线并在电容组负极/功率回流端单点汇入 GND；源极电流采样 Kelvin 取 Pin 4–8。driver 去耦和栅极回路回流不沿大电流铜排回流。原理图不需要为它们拆出独立网络；若 PCB 工具需要约束单点，可在局部使用 net-tie，但网表仍是 `GND`。
 
 续流二极管为 10 只 `D_FW1`–`D_FW10`（SB2060L，TO-277，背面焊片为阴极）：阳极全部接 `WELD_DRAIN`，阴极焊片全部接 `PACK_P`。MOSFET 关断瞬间，焊接回路电感电流经 `WELD_DRAIN → D_FWx → PACK_P → 焊笔/工件 → WELD_DRAIN` 续流，不经过电容组或已关断的 MOSFET；二极管极性不能反接。
 

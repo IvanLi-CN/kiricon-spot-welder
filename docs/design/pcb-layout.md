@@ -266,10 +266,10 @@ $$V_{ind}=L_{loop}\times\frac{di}{dt}$$
 | --- | --- |
 | 座子 | 16 pin 沉板式，带固定脚 |
 | 走线 | 5 A 以内，1 mm 宽足够 |
-| CC 交叉 | CH224Q `CC1/CC2` 与 USB-C 座 `CC1/CC2` 交叉连接，仅为布局方便；CH224Q 为 sink-only，`CC1/CC2` 对称，不影响 PD 协商/方向检测；两路均保留 ESD 和 220 pF，走线短且对称；若换成 source/DRP 或使用 VCONN 需重新核对 |
-| ESD | `D16` TVS 放在连接器侧 `VBUS_UNSAFE` 对 GND；22 V 工作、IEC 61000-4-2 器件，按实际 Ipp 的 Vc 确认 eFuse 输入 <28 V（如 TDS2211P，需核实）；SMF20A 的 Vc=32.4 V 仅适合作为 20 V 待机浪涌 TVS 并需实测；12 V 工作 TVS 不得放在 eFuse 前 |
+| CC 交叉 | CH224Q `CC1/CC2` 与 USB-C 座 `CC1/CC2` 交叉连接，仅为布局方便；CH224Q 为 sink-only，`CC1/CC2` 对称，不影响 PD 协商，仅方向检测结果互换；两路均保留 ESD 和 220 pF，走线短且对称；若换成 source/DRP 或使用 VCONN 需重新核对 |
+| ESD | `D16` TVS 放在连接器侧 `VBUS_UNSAFE` 对 GND；22 V 工作、IEC 61000-4-2 器件，按实际 Ipp 的 Vc 确认 eFuse 输入 <28 V（如 TDS2211P，需核实）；SMF20A 标称 IEC 61000-4-2 ±30 kV，但 Vc=32.4 V 不能保证 eFuse 输入 <28 V，保留时需实测；12 V 工作 TVS 不得放在 eFuse 前 |
 | eFuse | `TPS259470ARPWR` 放在连接器与所有板内负载之间；`VBUS_UNSAFE` 进 pin 5，`VBUS` 从 pin 6 出，pin 8 就近接地 |
-| 输入/输出电容 | `C_IN` 100 nF 紧贴 pin 5/8；`C_OUT` 100 nF 紧贴 pin 6/8；大容量 VBUS 电容放 eFuse 输出侧 |
+| 输入/输出电容 | `C_IN` 10 µF + 100 nF 靠近 pin 5/8，100 nF 最近；`C_OUT` 100 nF 紧贴 pin 6/8；大容量 VBUS 电容放 eFuse 输出侧 |
 | 控制外围 | `R1/R2/R3` 靠近 pin 1/2，`RILM` 靠近 pin 9，`C_DVDT`/`C_ITIMER` 靠近 pin 7/10；高阻节点远离 SW 和栅极驱动 |
 | 网络隔离 | `VBUS_UNSAFE`、`VBUS` 分开；不得在 eFuse 外给后级负载另走旁路 |
 | GND/回流 | `GND` pin 8 就近过孔接地；eFuse 下方和输入/输出电容之间避免长回流路径 |
@@ -279,9 +279,9 @@ $$V_{ind}=L_{loop}\times\frac{di}{dt}$$
 
 - eFuse 靠近 USB-C 座放置；`VBUS_UNSAFE` 上 `D16` 并接到 GND，按 `VBUS_UNSAFE → eFuse IN → eFuse OUT → VBUS` 短而直，禁止在 eFuse 外另走旁路。
 - `D16` 紧贴连接器 VBUS/GND。
-- `C_IN` 的 100 nF 紧贴 pin 5/8；`C_OUT` 的 100 nF 紧贴 pin 6/8；`VBUS_UNSAFE`/`VBUS` 大电流走线按 3 A 以上设计，1 mm 宽以上。
+- `C_IN` 的 10 µF + 100 nF 靠近 pin 5/8，100 nF 最近；`C_OUT` 的 100 nF 紧贴 pin 6/8；`VBUS_UNSAFE`/`VBUS` 大电流走线按 3 A 以上设计，1 mm 宽以上。
 - `R1/R2/R3` 靠近 pin 1/2，`RILM` 靠近 pin 9，`C_DVDT`/`C_ITIMER` 靠近 pin 7/10；这些高阻节点远离 SW、栅极驱动和功率回路。
-- `VBUS_UNSAFE` 只保留连接器、D16 和 eFuse 输入；所有板内负载都在 `VBUS`，确保反向阻断覆盖所有放电路径。
+- `VBUS_UNSAFE` 只保留连接器、D16、C_IN 和 eFuse 输入；所有板内负载都在 `VBUS`，确保反向阻断覆盖所有放电路径。
 
 ### 9.3 机械
 

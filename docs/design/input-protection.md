@@ -60,7 +60,7 @@ GND (pin 8) ── GND
 | C_ITIMER | 电容 50 V | 2.2 nF | ITIMER → GND | 过流消隐约 2 ms |
 | C_IN | 电容 50 V | 10 µF + 100 nF | `VBUS_UNSAFE` → GND | eFuse 输入本地去耦，100 nF 贴 pin 5 |
 | C_OUT | 现有 VBUS 电容组 | 22 µF×3 + 10 µF + 100 nF（目标均 50 V） | `VBUS` → GND | eFuse 输出及后级去耦；`C5` 必须补 50 V 料号 |
-| D16 | TVS | 22 V 工作、IEC 61000-4-2 器件；按实际 Ipp 的 Vc 确认 eFuse 输入 <28 V（如 TDS2211P，需核实） | `VBUS_UNSAFE` → GND | 连接器侧浪涌/ESD 钳位；12 V 工作 TVS 不适用于 eFuse 前。SMF20A（VRWM=20 V，Vc=32.4 V @ 额定 Ipp）不能保证 <28 V，只适合作为 20 V 待机浪涌 TVS 并需实测 |
+| D16 | TVS | 22 V 工作、IEC 61000-4-2 器件；按实际 Ipp 的 Vc 确认 eFuse 输入 <28 V（如 TDS2211P，需核实） | `VBUS_UNSAFE` → GND | 连接器侧浪涌/ESD 钳位；12 V 工作 TVS 不适用于 eFuse 前。SMF20A（VRWM=20 V，Vc=32.4 V @ 额定 Ipp）不能保证 <28 V；SMF20A 标称 IEC 61000-4-2 ±30 kV，若保留需按实际 ESD/浪涌实测 eFuse 输入峰值 |
 | R_FLT | 电阻 1% | 10 kΩ，可选 | FLT → 3V3 | 故障状态上拉；不用 FLT 时可省 |
 | TP1–TP3 | 测试点 | — | `VBUS_UNSAFE`、`VBUS`、FLT | 首板验证 |
 
@@ -99,7 +99,7 @@ $$C_{DVDT}\approx\frac{2000}{SR_{V/ms}}$$
 
 ### 3.4 反向与 ESD
 
-TPS25947 内部 ESD 额定为 HBM ±2 kV、CDM ±500 V，属于器件级 ESD，不是 IEC 61000-4-2 接口级 ESD。连接器侧 ESD/浪涌仍由 `D16` 承担。TVS 的钳位电压 $V_C$ 是在额定 $I_{PP}$ 下测得，天然高于 $V_{RWM}/V_{BR}$，不能把 $V_C$ 与标称输入直接比较；评估条件是项目实际 ESD/浪涌电流下 `D16` 两端电压不超过 TPS25947 的 28 V 绝对最大。`SMF20A` 的 $V_{RWM}=20\ V$、$V_{BR}=22.2\sim24.5\ V$、$V_C=32.4\ V$（额定 $I_{PP}$ 约 6.2 A），在额定浪涌下不能保证 eFuse 输入低于 28 V，而且它不是 IEC 61000-4-2 ESD 器件。若项目要求 IEC 61000-4-2，`D16` 应选 22 V 工作、±30 kV 等级、按实际 $I_{PP}$ 的 $V_C$ 低于 28 V 的低钳位 TVS（如 TDS2211P，需核实其 V-I 曲线）；若只要求 12 V 正常和 20 V 误插、不要求 IEC ESD，`SMF20A` 的 20 V 待机可以保留，但必须按实际 ESD/浪涌实测 eFuse 输入峰值并记录，不能宣称满足 IEC 61000-4-2。不能把 12 V 工作 TVS 放在 eFuse 前：20 V 误插时 eFuse 在 13.97 V 切断后，TVS 仍跨在 20 V 输入上持续导通。
+TPS25947 内部 ESD 额定为 HBM ±2 kV、CDM ±500 V，属于器件级 ESD，不是 IEC 61000-4-2 接口级 ESD。连接器侧 ESD/浪涌仍由 `D16` 承担。TVS 的钳位电压 $V_C$ 是在额定 $I_{PP}$ 下测得，天然高于 $V_{RWM}/V_{BR}$，不能把 $V_C$ 与标称输入直接比较；评估条件是项目实际 ESD/浪涌电流下 `D16` 两端电压不超过 TPS25947 的 28 V 绝对最大。`SMF20A` 的 $V_{RWM}=20\ V$、$V_{BR}=22.2\sim24.5\ V$、$V_C=32.4\ V$（额定 $I_{PP}$ 约 6.2 A），在额定浪涌下不能保证 eFuse 输入低于 28 V；SMF 系列数据手册标称 IEC 61000-4-2 ±30 kV（air/contact），但接口级钳位仍取决于实际电流波形和 V-I 曲线，不能仅凭 30 kV 等级保证 eFuse 输入 <28 V。若项目要求 IEC 61000-4-2 且要保证 <28 V，`D16` 应选 22 V 工作、按实际 $I_{PP}$ 的 $V_C$ 低于 28 V 的低钳位 TVS（如 TDS2211P，需核实其 V-I 曲线）；若只要求 12 V 正常和 20 V 误插、不要求接口级 ESD 余量，`SMF20A` 的 20 V 待机可以保留，但必须按实际 ESD/浪涌实测 eFuse 输入峰值并记录。不能把 12 V 工作 TVS 放在 eFuse 前：20 V 误插时 eFuse 在 13.97 V 切断后，TVS 仍跨在 20 V 输入上持续导通。
 
 eFuse 的真反向电流阻断用于防止 BQ25792 OTG 误使能、3V3 buck 体二极管反灌或输入跌落时电池/超级电容向 USB-C 端口放电；它不是正常充电所必需，但作为 USB-C sink 和 825 F 储能组的端口保护保留。
 

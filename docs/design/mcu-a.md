@@ -219,13 +219,10 @@ INA240A1 OUT ──┬── 100 Ω ──┬──► PA8 / ADC_IN7
 ```text
 Vin ── Rtop ──┬── Rbottom ── AGND
               │
-              └── 1 kΩ ──┬──► ADC 引脚
-                         100 nF
-                          │
-                         AGND
+              └──► PA4 / ADC_IN5
 ```
 
-计算：$V_{ADC}=V_{in}\times R_{bottom}/(R_{top}+R_{bottom})$。中点比 $82/(10+82)=0.8913$，3.15 V → 2.807 V，满量程 3.70 V；源阻抗 $10\text{ k}\parallel82\text{ k}=8.9\text{ k}\Omega$，分压电流 34 µA，单码约 0.90 mV。RC 截止频率 $1/(2\pi\times1\text{ k}\times100\text{ n})\approx1.59\text{ kHz}$，用于抑制焊接开关噪声。分压电阻用 E24、0.1% 薄膜电阻。
+计算：$V_{ADC}=V_{in}\times R_{bottom}/(R_{top}+R_{bottom})$。中点比 $82/(10+82)=0.8913$，3.15 V → 2.807 V，满量程 3.70 V；源阻抗 $10\text{ k}\parallel82\text{ k}=8.9\text{ k}\Omega$，分压电流 34 µA，单码约 0.90 mV。源阻抗 8.9 kΩ，不使用 100 nF 采样电容或 1 kΩ 串联电阻；按长采样窗口采样，首板噪声不足时再按 6.1 节在 CH32 ADC 引脚评估加 RC，不改变分压比。分压电阻用 E24、0.1% 薄膜电阻。
 
 总压与单体电压拓扑：
 
@@ -342,8 +339,8 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | 1 | PA10 | `USER_BUTTON1_N` | GPIO 输入 | 10 kΩ 上拉到 3V3、1 kΩ 串联、100 nF；按下为低；不使用 ISP2 |
 | 2 | PA13 | `CHARGE_REQ` | GPIO 推挽输出，高有效充电请求；直接接 74LVC08 第二门 2B | 10 kΩ 下拉到 GND，复位/高阻默认不请求；不映射为 TIM1_BKIN；外部过流刹车走片内 CMP2 通路 |
 | 3 | PA14 | `NTC_SENSE` | `ADC_IN9` | 10 kΩ / 10 kΩ NTC 分压；保持 `ISP1_SEL_IO=0`、`QDET1_EN=0` |
-| 4 | PB2 | `I2C_SDA` | I²C1 SDA，共 BQ25792/方案 C OLED | 开漏，2.2 kΩ 上拉到 3V3 |
-| 5 | PB3 | `I2C_SCL` | I²C1 SCL，共 BQ25792/方案 C OLED | 开漏，2.2 kΩ 上拉到 3V3 |
+| 4 | PB2 | `I2C_SDA` | I²C1 SDA，共 BQ25792/方案 C OLED | 开漏，4.7 kΩ 上拉到 3V3 |
+| 5 | PB3 | `I2C_SCL` | I²C1 SCL，共 BQ25792/方案 C OLED | 开漏，4.7 kΩ 上拉到 3V3 |
 | 6 | PB4 | `VBUS_SENSE` | `ADC_IN17`、VHV/OVP 检测 | 满足 `PB4 ≤ VDD33−0.9 V` |
 | 7 | PB5 | `CH32_UART_RX` | `UART1_RX`，`UART1_RM=010`；原 XI 不使用 | 与 ESP32-C3 GPIO21 交叉；不使用外部 HSE；关闭 UART 硬件流控；串联电阻/ESD |
 | 8 | PB6 | `CH32_UART_TX` | `UART1_TX`，`UART1_RM=010`；原 XO 不使用 | 与 ESP32-C3 GPIO20 交叉；不使用外部 HSE；关闭 UART 硬件流控；串联电阻/ESD |
@@ -367,7 +364,7 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | 26 | PA3 | `SDI_SWDIO` | SDI `SWDIO/SWIO` | 10 kΩ 上拉到 3V3；CC4/ADC_IN16 不复用 |
 | 27 | PB0 | `USB_DP` | USBFS `UDP`，接 USB-C D+ | 串联匹配电阻/ESD，按 USB 差分规则布线 |
 | 28 | PB1 | `USB_DM` | USBFS `UDM`，接 USB-C D− | 串联匹配电阻/ESD，按 USB 差分规则布线 |
-| 29 | PA4 | `MID_V_SENSE` | `ADC_IN5` | 分压/RC 后输入；与 PA6 内部短接，PA6 不单独使用 |
+| 29 | PA4 | `MID_V_SENSE` | `ADC_IN5` | 10 kΩ/82 kΩ 分压后输入，无 100 nF/1 kΩ RC；与 PA6 内部短接，PA6 不单独使用 |
 | 30 | PA7 | `CH32_CONTACT_SENSE` | `ADC_IN2` | 分压/RC 后输入 |
 | 31 | PA8 | `ISENSE_AMP` | `ADC_IN7` / `ISN1`，外部 INA240 输出 | 单端 ADC 采样；`ISP1_NSEL=VSS`，PA8 不接 OPA3 负端 |
 | 32 | ISP1 | `ISENSE_CMP` | ISP1 正输入，接 INA240 经 47 kΩ/10 kΩ 衰减 | 与 `PA8` 同源；OPA3 ×4、VF=0.55 V → `CMP2_P` |
@@ -387,7 +384,7 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 
 ### 3.12 I²C 总线与方案 C OLED
 
-CH32M030 的 I2C1 使用 `PB2`（SDA，pin 4）和 `PB3`（SCL，pin 5），开漏，2.2 kΩ 上拉到 `3V3`，总线速率 400 kHz。总线上挂载 BQ25792（7-bit 地址 0x6B）；方案 C 在同一总线上增加 I²C OLED（SSD1306 兼容，7-bit 地址 0x3C，SA0 固定低）。
+CH32M030 的 I2C1 使用 `PB2`（SDA，pin 4）和 `PB3`（SCL，pin 5），开漏，4.7 kΩ 上拉到 `3V3`，总线速率 400 kHz。总线上挂载 BQ25792（7-bit 地址 0x6B）；方案 C 在同一总线上增加 I²C OLED（SSD1306 兼容，7-bit 地址 0x3C，SA0 固定低）。
 
 | 器件 | 地址 | 说明 |
 | --- | --- | --- |
@@ -502,7 +499,7 @@ INA240 OUT ── 47 kΩ/10 kΩ ──► ISP1/OPA3（×4）──► CMP2_P
 - 故障锁存由软件完成：`AOE=0` 保证刹车后不自动重开，但故障记录依赖软件读取 `BIF` 并保存；
 - 每个脉冲的起始 blanking 窗口和末段撤防窗口内没有比较器保护，窗口长度必须在 SOA 与最坏电流上升速率下核算。
 
-共用功率板必须为两套栅极分配提供互斥装配：方案 A/C 将 Q1/Q2 的独立栅极电阻接到 `GATE_A`、Q3/Q4 接到 `GATE_B`，并使用 CH32 片上 `CMP2 → TIM1` 刹车；方案 B 保持单颗 `UCC27624DGN` 的双通道输出，OUTA 经独立 Rg 接 Q1/Q2，OUTB 经独立 Rg 接 Q3/Q4，并使用用户交互板上的 `LM393DGKR → 锁存 → permit → DRIVER_EN_SAFE → UCC27624 EN` 硬件链路。两套栅极网络通过 DNI/`0 Ω` 选择，不得同时连接，也不得让未装配方案的驱动器输出与另一方案并联。方案 A/C 原理图不装配 `UCC27624DGN`、`CH224Q`、`LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`；方案 B 的功率板不再放置 `LM393DGKR`、`SN74LVC1G00DB…
+共用功率板必须为两套栅极分配提供互斥装配：方案 A/C 将 Q1/Q2 的独立栅极电阻接到 `GATE_A`、Q3/Q4 接到 `GATE_B`，并使用 CH32 片上 `CMP2 → TIM1` 刹车；方案 B 保持单颗 `UCC27624DGN` 的双通道输出，OUTA 经独立 Rg 接 Q1/Q2，OUTB 经独立 Rg 接 Q3/Q4，并使用用户交互板上的 `LM393DGKR → 锁存 → permit → DRIVER_EN_SAFE → UCC27624 EN` 硬件链路。两套栅极网络通过 DNI/`0 Ω` 选择，不得同时连接，也不得让未装配方案的驱动器输出与另一方案并联。方案 A/C 原理图不装配 `UCC27624DGN`、`CH224Q`、`LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`；方案 B 的功率板不再放置 `LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`。
 
 ## 6. 采样与定时器要求
 

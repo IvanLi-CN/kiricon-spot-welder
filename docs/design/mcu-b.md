@@ -55,10 +55,10 @@ ESP32-S3 不负责单体过压最终切断或千安级过流主关断；过流�
 | 12 | 17 | `CELL2_OV_N` | ADC2_CH1 / 数字输入 | 外部保护级 4.7 kΩ 上拉；报警为低 |
 | 13 | 18 | `CHG_INT` | GPIO 输入，下降沿中断 | BQ25792 `INT#` 开漏低有效 256 µs 脉冲，功率板 10 kΩ 上拉到 3V3 |
 | 14 | 19 | `CHARGE_REQ` | GPIO 输出，高有效请求 | 10 kΩ 外部下拉；复位不请求 |
-| 15 | 21 | `WELD_PWM_B` | MCPWM 输出，UCC27624 INB（B 组 Q3/Q4） | UCC 输入内部 120 kΩ 下拉；无外部下拉要求，复位/高阻时保持低 |
+| 15 | 21 | `WELD_PWM_B` | MCPWM 输出，UCC27624 INB（B 组 Q3/Q4） | UCC 输入内部 120 kΩ 下拉；GPIO15 复位为高阻，无外部下拉要求 |
 | 16 | 22 | `JOY_DOWN_N` | GPIO 输入，低有效；RTC GPIO | 10 kΩ 外部上拉 |
-| 17 | 23 | `I2C_SDA` | I²C SDA，共 BQ25792/CH224Q | 2.2 kΩ 上拉至 3V3 |
-| 18 | 24 | `I2C_SCL` | I²C SCL，共 BQ25792/CH224Q | 2.2 kΩ 上拉至 3V3 |
+| 17 | 23 | `I2C_SDA` | I²C SDA，共 BQ25792/CH224Q | 4.7 kΩ 上拉至 3V3 |
+| 18 | 24 | `I2C_SCL` | I²C SCL，共 BQ25792/CH224Q | 4.7 kΩ 上拉至 3V3 |
 | 19 | 25 | `USB_DM` | USB Serial/JTAG D− | 保留，不作普通 GPIO |
 | 20 | 26 | `USB_DP` | USB Serial/JTAG D+ | 保留，不作普通 GPIO |
 | 21 | 27 | `BUZZER` | LEDC/PWM 输出 | 外部晶体管下拉，复位关闭 |
@@ -75,7 +75,7 @@ ESP32-S3 不负责单体过压最终切断或千安级过流主关断；过流�
 | 36 | 41 | `LCD_DC` | GPIO 输出 | 10 kΩ 下拉，复位为命令态 |
 | 37 | 42 | `LCD_RST_N` | GPIO 输出，低有效 | 10 kΩ 外部上拉 |
 | 38 | 43 | `LCD_BL_PWM` | LEDC/PWM 输出 | 背光 MOS gate 外部下拉 |
-| 39 | 44 | `WELD_PWM_A` | MCPWM 输出，UCC27624 INA（A 组 Q1/Q2） | UCC 输入内部 120 kΩ 下拉；无外部下拉要求，复位/高阻时保持低 |
+| 39 | 44 | `WELD_PWM_A` | MCPWM 输出，UCC27624 INA（A 组 Q1/Q2） | UCC 输入内部 120 kΩ 下拉；GPIO39/MTCK 复位默认弱上拉，driver 由 EN 下拉关闭；无外部下拉要求 |
 | 40 | 45 | `DRIVER_EN_REQ` | GPIO 输出，高有效请求，接用户交互板本地 permit | 10 kΩ 外部下拉 |
 | 41 | 47 | `FAULT_CLEAR_N` | GPIO 输出，低脉冲清除用户交互板本地锁存 | 10 kΩ 外部上拉；默认不清除 |
 | 42 | 48 | `OC_FAULT_MON` | GPIO 输入 + MCPWM `FAULT0`，读用户交互板本地锁存 | 外部锁存输出，10 kΩ 上拉；低表示故障 |

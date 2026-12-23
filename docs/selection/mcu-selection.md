@@ -9,9 +9,9 @@
 | `CH32M030K8U7` | 功率/控制板 | 电压与电流采样、I²C、焊接状态机、波形、保护联锁、充电控制和 USB-C/PD |
 | `ESP32-C3` | 用户交互板 | 五向摇杆、SPI 屏幕、蜂鸣器、用户设置、状态显示和 UART |
 
-方案 A 由 CH32M030 直接承担方案 B 中 `UCC27624DGN` 的功率驱动功能，并使用片内 USBPD0 完成 USB-PD，不装配外部栅极驱动器或外部 PD PHY；方案 B 使用独立的 `CH224Q` PD sink。放电路径不增加外部保护器件：过流检测用 CH32 片上 `ISP1/OPA3 → CMP2`（P=`ISP1` 经 OPA3，N=内部 4-bit DAC），由 `CMP2_BK_EN=1` 使能 `CMP2` 输出至 `TIM1` 刹车输入；`PA13` 用作 `CHARGE_REQ` 输出（10 kΩ 下拉）。方案 A 保留 USB（`PB0/PB1`）、UART（`PB5/PB6`）和两线 SDI（`PA2/PA3`），总压经 I²C 读 BQ25792 VBAT。
+方案 A 由 CH32M030 直接承担方案 B 中 `UCC27624DGN` 的功率驱动功能，并使用片内 USBPD0 完成 USB-PD，不装配外部栅极驱动器或外部 PD sink 控制器；方案 B 使用独立的 `CH224Q` PD sink。放电路径不增加外部保护器件：过流检测用 CH32 片上 `ISP1/OPA3 → CMP2`（P=`ISP1` 经 OPA3，N=内部 4-bit DAC），由 `CMP2_BK_EN=1` 使能 `CMP2` 输出至 `TIM1` 刹车输入；`PA13` 用作 `CHARGE_REQ` 输出（10 kΩ 下拉）。方案 A 保留 USB（`PB0/PB1`）、UART（`PB5/PB6`）和两线 SDI（`PA2/PA3`），总压经 I²C 读 BQ25792 VBAT。
 
-方案 A 的完整 MCU 职责、UART 和验收标准见 [方案 A MCU 设计](../design/mcu-a.md)，引脚分配见该文档第 3 节和第 4.6 节。
+方案 A 的完整 MCU 职责、UART 和设计边界见 [方案 A MCU 设计](../design/mcu-a.md)，引脚分配见该文档第 3 节和第 4.6 节。
 
 ## 2. 方案 B：ESP32-S3FH4R2
 
@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | `ESP32-S3FH4R2` | 用户交互板 | 五向摇杆、屏幕、蜂鸣器、I²C、ADC、CH224Q 状态读取和焊接控制 |
 | `DRV5055A4` ×2 | 焊笔线夹具 → 用户交互板 | 线性霍尔备选电流采样与过流保护输入 |
-| `CH224Q` | 功率板 | USB Type-C/PD sink，`CFG1=24 kΩ` 默认 12 V |
+| `CH224Q` | 功率板 | 独立 USB Type-C/PD sink，本项目 12 V 上限 |
 | `UCC27624DGN` | 功率板 | 双通道低边输出，A/B 两组栅极驱动，每通道驱动两只并联 MOSFET |
 | `LM393DGKR` | 用户交互板 | 外部过流 comparator（A 路过流，B 路 HALL_LOW_REF 低电平/夹具失效检测） |
 | `UMW SN74LVC1G00DBVR` ×2 | 用户交互板 | 过流 fault latch（两只单路 NAND，SOT-23-5） |
