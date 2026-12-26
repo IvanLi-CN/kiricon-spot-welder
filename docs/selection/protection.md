@@ -1,6 +1,6 @@
 # 保护芯片选型
 
-本文只覆盖超级电容单体过压保护与均衡；VBUS 输入 eFuse 的选型见 [input-protection.md](input-protection.md)。TVS 选型尚未单独收敛，不在本文范围。
+本文只覆盖超级电容单体过压保护与均衡；VBUS 输入 eFuse 的选型见 [input-protection.md](input-protection.md)。TVS 按当前网表保留 `SMF20A`，不在本文范围；钳位/ESD 作为已知风险按首板实测确认。
 
 ## 1. 候选
 

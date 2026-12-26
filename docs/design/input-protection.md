@@ -60,7 +60,7 @@ GND (pin 8) ── GND
 | C_ITIMER | 电容 50 V | 2.2 nF | ITIMER → GND | 过流消隐约 2 ms |
 | C_IN | 电容 50 V | 10 µF + 100 nF | `VBUS_UNSAFE` → GND | eFuse 输入本地去耦，100 nF 贴 pin 5 |
 | C_OUT | 现有 VBUS 电容组 | 22 µF×3 + 10 µF + 100 nF（目标均 50 V） | `VBUS` → GND | eFuse 输出及后级去耦；`C5` 必须补 50 V 料号 |
-| D16 | TVS | 22 V 工作、IEC 61000-4-2 器件；按实际 Ipp 的 Vc 确认 eFuse 输入 <28 V（如 TDS2211P，需核实） | `VBUS_UNSAFE` → GND | 连接器侧浪涌/ESD 钳位；12 V 工作 TVS 不适用于 eFuse 前。SMF20A（VRWM=20 V，Vc=32.4 V @ 额定 Ipp）不能保证 <28 V；SMF20A 标称 IEC 61000-4-2 ±30 kV，若保留需按实际 ESD/浪涌实测 eFuse 输入峰值 |
+| D16 | TVS | 按当前网表保留 `SMF20A`（VRWM=20 V，Vc=32.4 V @ 额定 Ipp，IEC 61000-4-2 ±30 kV）；作为已知风险，首板按实际 ESD/浪涌实测 eFuse 输入峰值 <28 V | `VBUS_UNSAFE` → GND | 连接器侧浪涌/ESD 钳位；SMF20A 在额定 Ipp 下不能保证 eFuse 输入 <28 V，按现状保留并实测确认 |
 | R_FLT | 电阻 1% | 10 kΩ，可选 | FLT → 3V3 | 故障状态上拉；不用 FLT 时可省 |
 | TP1–TP3 | 测试点 | — | `VBUS_UNSAFE`、`VBUS`、FLT | 首板验证 |
 
@@ -118,7 +118,7 @@ eFuse 的真反向电流阻断用于防止 BQ25792 OTG 误使能、3V3 buck 体�
 | 反向阻断 | eFuse 关断或输入跌落时，从 VBUS 侧加电压/带电超级电容 | `VBUS_UNSAFE` 无反向电压；反向电流被阻断 |
 | 软启动 | 12 V 上电，测 `VBUS` 上升和输入浪涌 | 约 13 ms 上升；输入跌落/浪涌在预算内 |
 | FLT | 触发过流/过压 | FLT 拉低；恢复后释放 |
-| ESD/浪涌 | 连接器 VBUS 注入 ESD/浪涌 | 实测 D16 钳位后 eFuse 输入峰值 <28 V；eFuse 和后级不损坏；SMF20A 需实测确认 |
+| ESD/浪涌 | 连接器 VBUS 注入 ESD/浪涌 | 按当前 SMF20A 实测 D16 钳位后 eFuse 输入峰值 <28 V；eFuse 和后级不损坏 |
 | 热 | 12 V/3 A 连续运行 | eFuse 温升在规格内，不触发热关断 |
 | 20 V 误插 | 非 PD 20 V 输入 | OVLO 切断；EN/UVLO、OVLO 引脚电压低于绝对最大 6.5 V |
 
