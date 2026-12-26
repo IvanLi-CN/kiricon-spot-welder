@@ -23,7 +23,7 @@ flowchart LR
   PD --> IN_USB
   SW --> PEN["焊笔 60 cm / 25 mm²"]
   PEN --> WORK["镍带 / 复合带"]
-  OVP -->|CE 切断| CHG
+  OVP -->|HIZ 停充| CHG
 ```
 
 BQ25792 的 `INT#`（pin 21）不连接，充电状态和故障通过 I²C 每 50 ms 轮询；不使用中断跨板。

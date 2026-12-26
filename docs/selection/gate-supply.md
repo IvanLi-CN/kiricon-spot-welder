@@ -12,7 +12,7 @@
 - 12 V 标称时 `Vgs = 12 V`，在 `HYG006N04LS1TA` 的 ±20 V 栅极耐压和 18 V 栅极钳位范围内；5 V 输入时 `Vgs = 5 V`，高于 UCC27624 的 4.5 V 工作下限。
 - 非 PD 12 V 输入不依赖 PD 协商；CH224Q 只做 Type-C/PD sink 检测，不参与栅极供电。
 - 栅极钳位器件锁定为 `MM5Z18V`（SOD-523，18 V）；该钳位仅适用于 VBUS ≤ 12 V，20 V 时栅极驱动输出持续高于击穿电压，不能使用。
-- VBUS 输入保护由已锁定的 `TPS259470ARPWR` eFuse 和 `D16` TVS 承担，见 [VBUS 输入保护选型](input-protection.md)。
+- VBUS 输入保护由已锁定的 `TPS259470ARPWR` eFuse 承担；`D16` TVS 选型尚未收敛，见 [VBUS 输入保护选型](input-protection.md) 与 [保护芯片选型](protection.md)。
 
 ## 3. 官方依据
 

@@ -23,7 +23,7 @@
 
 ### 2.1 已锁定的许可与报警器件
 
-保护逻辑 IC 锁定为 **Nexperia 74LVC08APW（TSSOP-14）**，单体报警转换器件锁定为 **UMW PC817C-S ×2（每节一颗，SOP-4 表贴）**，BQ25792 HIZ 本地逻辑转换锁定为 **Nexperia BSS138PS,115 双 N 沟道 MOSFET（SOT-363）**。门级映射见 [balancing-and-ovp.md](../design/balancing-and-ovp.md) §1.1；BQ25792 本地 HIZ 转换见 [charging.md](../design/charging.md) §8.2。原厂资料：[74LVC08A](https://assets.nexperia.com/documents/data-sheet/74LVC08A.pdf)、[UMW PC817](https://www.umw-ic.com/pdf/PC817D-S)。
+保护逻辑 IC 锁定为 **Nexperia 74LVC08APW（TSSOP-14）**，单体报警转换器件锁定为 **UMW PC817C-S ×2（每节一颗，SOP-4 表贴）**，BQ25792 HIZ 本地逻辑转换锁定为 **Nexperia BSS138PS,115 双 N 沟道 MOSFET（SOT-363）**。门级映射见 [balancing-and-ovp.md](../design/balancing-and-ovp.md) §1.1；BQ25792 本地 HIZ 转换见 [charging.md](../design/charging.md) §8.2。原厂资料：[74LVC08A](https://assets.nexperia.com/documents/data-sheet/74LVC08A.pdf)、[UMW PC817](https://www.umw-ic.com/pdf/PC817D-S)、[BSS138PS](https://assets.nexperia.com/documents/data-sheet/BSS138PS.pdf)。
 
 1. **2.95 V 阈值匹配 3.0 V 单体**，正好落在工作点上。
 2. **专用芯片**：内置分压比较器 + 泄流管 + 报警输出，2 串只需 2 颗。

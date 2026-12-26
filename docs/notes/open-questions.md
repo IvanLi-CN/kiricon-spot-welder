@@ -54,7 +54,7 @@
 | CH224Q | I²C `0x22/0x23`，`CFG1=24 kΩ` 默认 12 V；BQ25792 `INT#` 不连接，I²C 轮询状态/`FLAG` | 目标适配器 5/9/12 V 握手、默认 12 V 实测 | PD 连接与地址 |
 | CH224Q 状态读取 | 尚未实现 | 读取 `0x09`、`0x50`、`0x60–0x8F`，核对握手状态和档位 | 充电状态机 |
 | detach/Hard Reset | 尚未实测 | 充电中拔出、reset、重新协商 | 充电许可安全 |
-| VBUS 确认 | BQ25792 VBUS ADC（寄存器 0x35 / REG35_VBUS_ADC，1 mV/LSB）+ CH224Q 协议状态 | 请求档位后核对实际 VBUS；验证 CE=0/未充电时 ADC 可读 | 防止错误充电档 |
+| VBUS 确认 | BQ25792 VBUS ADC（寄存器 0x35 / REG35_VBUS_ADC，1 mV/LSB）+ CH224Q 协议状态 | 请求档位后核对实际 VBUS；验证 HIZ（CHG_ILIM_HIZ 拉低 / BQ_CE_DRV=0）时 ADC 可读 | 防止错误充电档 |
 | I²C 恢复 | GPIO17/18 共用 BQ25792/CH224Q；BQ25792 `INT#` 不连接，轮询状态/`FLAG` | bus stuck、CH224Q 无响应、轮询超时 | 协议可恢复性 |
 | 单体报警转换 | BW6103 LED→PC817C-S ×2（C1/C2 各一颗），输出 GPIO11/12 | 分别触发 C1/C2，测极性和掉电状态 | 硬件停充与故障身份 |
 | HIZ 本地逻辑实测 | `BSS138PS,115` 本地 HIZ 转换拓扑已锁定在 [charging.md](../design/charging.md) §8.2；本地转换漏源压降、REGN 上拉和 3V3/VBUS 上下电顺序需首板实测 | 上电、掉电、报警、3V3 brownout | `CHG_ILIM_HIZ` 默认拉低，BQ25792 处于 HIZ、不充电 |
