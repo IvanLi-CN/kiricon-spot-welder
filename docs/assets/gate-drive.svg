@@ -54,5 +54,5 @@
   <text class="tm" x="850" y="162">WELD_DRAIN</text>
   <path class="w" d="M785 136 V160 H905 V300 H470"/>
   <text class="tm" x="700" y="294" text-anchor="middle">源极回流</text>
-  <text class="tm" x="470" y="318" text-anchor="middle">GND_KELVIN / GND_STAR（功率板单点汇接）</text>
+  <text class="tm" x="470" y="318" text-anchor="middle">GND（Kelvin 回流，功率板单点汇接）</text>
 </svg>

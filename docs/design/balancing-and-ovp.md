@@ -10,9 +10,9 @@
 | --- | --- | --- |
 | 过压检测 | BW6103 ×2 | 否 |
 | 单体报警转换 | 每节 UMW PC817C-S 光耦（SOP-4） | 否 |
-| 过压切断 | 独立单体报警 → 74LVC08APW 许可逻辑 → BQ25792 CE 与 TPS2553 EN | **否** |
+| 过压切断 | 独立单体报警 → 74LVC08APW 许可逻辑 → BQ25792 `ILIM_HIZ`（HIZ）与 TPS2553 EN | **否** |
 | 均衡 | IOUT → 外部 MOS → 电阻阵列 | 否 |
-| 状态采集 | `CELL1_OV_N`、`CELL2_OV_N` 独立 ESP32 GPIO；`PACK_V` 与 `MID_V` 分别采 ADC1 | 仅采集，不参与保护 |
+| 状态采集 | `CELL1_OV_N`、`CELL2_OV_N` 独立 ESP32 GPIO；`PACK_V_SENSE` 与 `MID_V_SENSE` 分别采 ADC1 | 仅采集，不参与保护 |
 
 **过压保护链路里没有 MCU。** 固件跑飞、I²C 失效、ESP32 掉电，都不影响切断。
 
@@ -25,61 +25,13 @@
 | 1A/1B → 1Y（1/2 → 3 脚） | `CELL1_OV_N` | `CELL2_OV_N` | `CELLS_OK` | 两节均无报警才为高 |
 | 2A/2B → 2Y（4/5 → 6 脚） | `CELLS_OK` | `CHARGE_REQ` | `CHARGE_OK` | 单体正常且 MCU 请求充电才为高 |
 | 3A/3B → 3Y（9/10 → 8 脚） | `CHARGE_OK` | `3V3` | `TPS2553_EN` | 缓冲级，高有效驱动 TPS2553 EN |
-| 4A/4B → 4Y（12/13 → 11 脚） | `CHARGE_OK` | `3V3` | `BQ_CE_DRV` | 缓冲级，送 Q_CE 反相级转为低有效 |
+| 4A/4B → 4Y（12/13 → 11 脚） | `CHARGE_OK` | `3V3` | `BQ_CE_DRV` | 缓冲级，送 [charging.md](charging.md) §8.2 的 BQ25792 本地 HIZ 逻辑转换 |
 
-`CHARGE_REQ` 在方案 B 使用 ESP32 GPIO14，在方案 A/C 使用 CH32 `PA13`；均为高有效请求，外接 10 kΩ 下拉，复位或高阻时默认不请求充电；方案 B 的 GPIO15 用作 `WELD_PWM_B`。`CHARGE_OK` 为高时，经第 3 门缓冲输出 `TPS2553_EN` 驱动 TPS2553 EN（高有效），经第 4 门缓冲输出 `BQ_CE_DRV`，再经 Q_CE 反相级拉低 BQ25792 CE（低有效）。任一单体报警为低时，`CHARGE_OK=0`，主充与辅助充同时被硬件关闭，不经过 MCU。74LVC08APW 只提供 AND，不提供反相；`BQ_CE_DRV` 不能直接接 CE。
+`CHARGE_REQ` 在方案 B 使用 ESP32 GPIO14，在方案 A/C 使用 CH32 `PA13`；均为高有效请求，外接 10 kΩ 下拉，复位或高阻时默认不请求充电；方案 B 的 GPIO15 用作 `WELD_PWM_B`。`CHARGE_OK` 为高时，经第 3 门缓冲输出 `TPS2553_EN` 驱动 TPS2553 EN（高有效），经第 4 门缓冲输出 `BQ_CE_DRV`，送 [charging.md](charging.md) §8.2 的 BQ25792 本地 HIZ 逻辑转换；`CHARGE_OK=0` 时该本地转换把 `CHG_ILIM_HIZ` 拉低，BQ25792 进入 HIZ，主充与辅助充同时被硬件关闭，不经过 MCU。BQ25792 `CE`（pin 13）直接接 GND，常低；充电禁止由 `ILIM_HIZ` 完成，不再由 `CE` 控制。
 
 `CELL1_OV_N`、`CELL2_OV_N` 同时独立送 ESP32 GPIO11/pin 16、GPIO12/pin 17，保留故障身份；这些 GPIO 只用于识别、记录和状态显示，不承担硬件停充。
 
-**本节确定逻辑 IC、封装、供电、门级映射与信号语义；单体报警晶体管转换级和 Q_CE 反相级按 §1.2 的完整拓扑落位，掉电与 worst-case 电平仍须在首板验证。** 旧版单节点 CE 电路不适用于当前四门许可架构；以本节定义为当前逻辑接口。
-
-### 1.2 BQ_CE_DRV 到 BQ25792 CE 的完整反相接口
-
-`74LVC08APW` 第 4 门输出 `BQ_CE_DRV` 为 3.3 V 高有效信号，而 BQ25792 `CE`（pin 13）为低有效输入。两者之间使用一颗 N 沟道 MOSFET 反相，并把 CE 上拉到 BQ25792 自己的 `REGN`（pin 5，4.6–5.2 V），不要上拉到 3V3。完整连接如下：
-
-```text
-74LVC08APW pin 11 (4Y) = BQ_CE_DRV
-  │
-  └── Q_CE pin 1 (G)
-        │
-        └── R_CE_BPD 100 kΩ 1% ── GND
-Q_CE pin 2 (S) ──────────────────────────────────────── GND
-
-BQ25792 pin 5 (REGN) ── R_CE_PU 100 kΩ 1% ──┬── BQ25792 pin 13 (CE)
-                                              │
-Q_CE pin 3 (D) ───────────────────────────────┘
-```
-
-Q_CE 为 `NX7002BKWX`（SOT-323，pin 1=G、pin 2=S、pin 3=D）。各元件作用：
-
-| 元件 | 值 | 作用 |
-| --- | --- | --- |
-| Q_CE | NX7002BKWX，SOT-323 | 低边 N 沟道 MOSFET 反相器；导通时拉低 CE，截止时由 R_CE_PU 拉高 CE |
-| R_CE_BPD | 100 kΩ，1% | 栅极-源极下拉；3V3 未上电或 74LVC08 输出高阻时强制 Q_CE 截止 |
-| R_CE_PU | 100 kΩ，1% | CE 上拉到 BQ25792 `REGN`；Q_CE 截止时 CE 为高（禁止充电），导通时仅需吸收约 50 µA |
-
-Q_CE 不需要栅极串联电阻：`NX7002BKWX` 输入电容约 23.6 pF，CE 为低速许可信号，`74LVC08APW` 的 3.3 V 输出可直接驱动栅极；`R_CE_BPD` 100 kΩ 提供默认关断。若后续 EMC 需要，可在栅极预留 `0 Ω/DNI` 焊盘，但不作为必要元件。
-
-真值表（前提：BQ25792 已上电，且 `EN_CHG=1`；`EN_CHG` 复位默认即为 1）：
-
-| `BQ_CE_DRV` | Q_CE | BQ25792 CE（pin 13） | 充电 |
-| --- | --- | --- | --- |
-| 1（3.3 V） | 导通 | 低（远低于 0.4 V） | 允许，前提是 `EN_CHG=1` 且其他条件满足 |
-| 0 | 截止 | 高（REGN，4.6–5.2 V） | 禁止 |
-| 3V3 掉电/74LVC08 高阻 | 截止（R_CE_BPD 下拉栅极） | 高（REGN，4.6–5.2 V） | 禁止 |
-| BQ25792 未上电 | 任意 | 无意义 | 充电器未工作，不充电 |
-
-固件初始化必须在配置 `VREG`/`VSYSMIN` 等之前显式清 `EN_CHG=0`，完成配置并确认安全后再置 `EN_CHG=1`；CE 为低是硬件许可，不能替代 `EN_CHG` 控制，也不能依赖 `EN_CHG` 默认为 0。
-
-设计依据与默认安全方向：
-
-- BQ25792 数据表规定 `CE` 为低有效，`VIH_CE=1.3 V`、`VIL_CE=0.4 V`，绝对最大 6 V；`REGN` 在 VBUS 存在时为 4.6–5.2 V，落在 CE 允许范围内。
-- `CE` 引脚必须被明确拉高或拉低，不能悬空；R_CE_PU 提供高电平，Q_CE 提供低电平。
-- **R_CE_PU 必须接 BQ25792 `REGN`，不得接 3V3**：如果接 3V3，当 3V3 掉电但 VBUS 仍在时，未上电的 3V3 轨可能把 CE 拉低，造成默认允许充电；接 REGN 时，VBUS 存在就有高电平把 CE 拉高，默认禁止充电。
-- BQ25792 `EN_CHG`（REG0x0F bit5）复位默认即为 1；硬件 CE 默认高（Q_CE 截止、R_CE_PU 上拉）是上电/掉电期间禁止充电的关键，固件不能依赖 `EN_CHG` 默认为 0。
-- 3V3 掉电时 74LVC08APW 输出为高阻，R_CE_BPD 把 Q_CE 栅极拉低，Q_CE 保持截止，CE 由 REGN 拉高；Q_CE 开路失效同样使 CE 为高，方向为禁止充电。
-- Q_CE 导通时漏极只需吸收 `5.2 V / 100 kΩ ≈ 52 µA`；`NX7002BKWX` 的 `VGS(th)` 最大 2.1 V，3.3 V 栅极驱动足以使其导通，`VDS` 压降远低于 `VIL_CE=0.4 V`。
-- 该反相级只处理 CE 许可；`TPS2553_EN` 仍由 74LVC08APW 第 3 门直接驱动，不经过 Q_CE。
+**本节确定逻辑 IC、封装、供电、门级映射与信号语义；单体报警晶体管转换级按 §3.2；BQ25792 本地 HIZ 逻辑转换见 [charging.md](charging.md) §8.2。** 旧版单节点 CE 电路不适用于当前四门许可架构；以本节定义为当前逻辑接口。
 
 ## 2. 阈值体系
 
@@ -165,11 +117,11 @@ C2 CELL2_OV_N ──┬── ESP32 GPIO12 / QFN56 pin 17
 74LVC08APW pin 8  (3Y)  = TPS2553_EN → TPS2553 EN（高有效）
 74LVC08APW pin 12 (4A)  = CHARGE_OK
 74LVC08APW pin 13 (4B)  = 3V3
-74LVC08APW pin 11 (4Y)  = BQ_CE_DRV → Q_CE 反相级 → BQ25792 CE（低有效）
+74LVC08APW pin 11 (4Y)  = BQ_CE_DRV → BQ25792 本地 HIZ 逻辑转换（charging.md §8.2）→ CHG_ILIM_HIZ（低有效 HIZ）
 74LVC08APW pin 14 = 3V3；pin 7 = GND；两脚之间就近放置 100 nF。
 ```
 
-74LVC08APW 四门全部使用，输入不得悬空。第 3、4 门 3B/4B 固定接 3V3，作为 `CHARGE_OK` 的两路缓冲输出，分别驱动 TPS2553 EN 和 Q_CE 反相级；Q_CE 的完整连接、取值和默认状态见 §1.2，不能把 `BQ_CE_DRV` 直接当作 BQ25792 CE。
+74LVC08APW 四门全部使用，输入不得悬空。第 3、4 门 3B/4B 固定接 3V3，作为 `CHARGE_OK` 的两路缓冲输出，分别驱动 TPS2553 EN 和 BQ25792 本地 HIZ 逻辑转换；后者的完整连接、取值和默认状态见 [charging.md](charging.md) §8.2，不能把 `BQ_CE_DRV` 直接当作 BQ25792 CE。
 
 | 通道 | 本地报警转换 | 系统地输出 | 后级 |
 | --- | --- | --- | --- |
@@ -184,9 +136,9 @@ C1、C2 使用同一光耦型号和同一连接拓扑；C1 的光耦用于结构
 - PC817C-S 输出极性为：无报警高、报警低；`CELL1_OV_N` 与 `CELL2_OV_N` 分别连接 GPIO11/GPIO12 和 74LVC08APW pin 1/pin 2。
 - `RLED1/RLED2=330 Ω` 已锁定；光耦低电平余量、上电/掉电默认状态和开路故障诊断仍是投板前验证项。
 
-### 3.5 输入保险丝与串联断开
+### 3.5 VBUS 输入保护与串联断开
 
-VBUS 串 5 A 慢断保险丝。BQ25792 内部 FET 短路时，由保险丝限制输入故障电流。物理串联断开可作为后续安全增强，不承担点焊电流。
+VBUS 入口由 `TPS259470ARPWR` eFuse 和 `D16` TVS 组成：eFuse 位于连接器与所有板内负载之间，承担可调 OVLO、主动限流、短路、反向电流阻断和过温保护；TVS 放在连接器侧承担浪涌/ESD 钳位。拓扑和外围见 [power.md](power.md) §1.1 与 [VBUS 输入保护设计](input-protection.md)。BQ25792 内部 FET 短路时，由 eFuse 限制输入故障电流。
 
 ## 4. 均衡链路
 
@@ -210,9 +162,6 @@ BW6103 的第 5 脚 IOUT 驱动外部均衡 MOS，泄流电流由外部电阻阵
 | RLED1/RLED2 | **330 Ω，1%，0.125 W** | 每节 BW6103 LED → PC817C-S 输入限流；每路独立一只 |
 | RPU1/RPU2 | 4.7 kΩ 起始值 | 系统侧 `CELLx_OV_N` 上拉 |
 | 74LVC08APW（TSSOP-14） | 1 | 四路硬件充电许可逻辑 |
-| NX7002BKWX（SOT-323） | 1 | Q_CE：BQ25792 CE 反相级 |
-| R_CE_BPD 100 kΩ 1% | 1 | Q_CE 栅极-源极下拉 |
-| R_CE_PU 100 kΩ 1% | 1 | BQ25792 CE 上拉到 REGN |
 
 ## 6. 首板验证
 
@@ -220,9 +169,7 @@ BW6103 的第 5 脚 IOUT 驱动外部均衡 MOS，泄流电流由外部电阻阵
 | --- | --- | --- |
 | 报警输出极性 | 在单体达到 VWAR 时测 `CELLx_OV_N` | 无报警高，报警低 |
 | 单体身份 | 分别触发 C1、C2 | GPIO11/GPIO12 只报告对应单体 |
-| 硬件停充 | 任一报警后测 CE 与 EN | 主充和辅助充均关闭 |
-| CE 反相级电平 | 测 `BQ_CE_DRV`、Q_CE 漏极、BQ25792 CE | `BQ_CE_DRV=1` 时 CE≤0.4 V；`BQ_CE_DRV=0` 时 CE≥1.3 V 且接近 REGN |
-| CE 默认偏置 | 3V3 掉电、brownout、74LVC08 高阻时测 CE | CE 保持高，BQ25792 不充电；不得被 3V3 轨拉低 |
+| 硬件停充 | 任一报警后测 `CHG_ILIM_HIZ`、BQ25792 HIZ 状态与 TPS2553 EN | 主充进入 HIZ、辅助充关闭 |
 | 中点隔离 | 触发一节时测 BM 电流 | 不形成大电流跨节通路 |
 | 逻辑电源 | 3V3 上电/掉电、brownout | 3V3 失电或 brownout 过程中，门输出不得出现高电平毛刺，充电许可保持关闭，不出现误开通 |
 | 均衡电流 | 以分流器测量 | 与电阻阵列计算值一致 |
@@ -233,6 +180,5 @@ BW6103 的第 5 脚 IOUT 驱动外部均衡 MOS，泄流电流由外部电阻阵
 | 项 | 状态 | 处理 |
 | --- | --- | --- |
 | BW6103 LED 与 PC817 输入匹配 | RLED1/RLED2 已按最坏 `VF_max` 取 330 Ω，仍需确认 BW6103 实际输出波形 | 实测每路 LED 电流、光耦低电平和默认状态 |
-| CE 反相级实际电平与掉电时序 | 拓扑已按 §1.2 锁定；Q_CE 漏源压降、REGN 上拉和 3V3/VBUS 上下电顺序仍需实测 | 首板测 `BQ_CE_DRV`、CE、TPS2553 EN 与 REGN 波形 |
 | 单体容量公差 | 卖家称配对，无实测数据 | 四线法测容量，或首次充电用 1–2 A |
 | GPIO 报警输入抗干扰 | 需要验证 4.7 kΩ 上拉和板级滤波 | 触发单体报警及焊接噪声时同时测 GPIO11/12 |

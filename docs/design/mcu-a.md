@@ -69,7 +69,7 @@ PB2/PB3 (I2C1) ─────────────────────�
 | `VDD33` pin 21 | `3V3` | 系统 `3V3` 控制轨 | 3.3 V 控制/模拟轨；必须直接连接系统 `3V3` 网络 |
 | `VDD8` pin 19 | `VDD8` | CH32 内部高压 LDO，从 `VHV` 生成 | 4.0–10.5 V；`VDD8_SEL` 选择 5–10 V；外接 10 µF 去耦 |
 | `VHV` pin 22 | `VBUS` | USB-C VBUS，经输入保护/OVP | 4.0–29 V；保持 `VDD33 ≤ VDD8 ≤ VHV` |
-| `VSO` pin 10、`VS1/VS2/VS3` pin 14 | `GND_PWR` | 低边驱动参考 | 高侧不使用，`VS` 不悬空 |
+| `VSO` pin 10、`VS1/VS2/VS3` pin 14 | `GND` | 低边驱动参考 | 高侧不使用，`VS` 不悬空 |
 | EP | `GND` | 裸露焊盘 | 过孔阵列接地，按功率/模拟回流规则布局 |
 
 电源拓扑：
@@ -84,7 +84,7 @@ USB-C VBUS ──► VHV pin 22 ──► 内部高压 LDO ──► VDD8 pin 19
                      │                    └── 10 µF 到 GND
                      └── 10 µF 到 GND
 
-VSO / VS1..VS3 ──► GND_PWR（高侧不用）
+VSO / VS1..VS3 ──► GND（高侧不用）
 ```
 
 数据手册内部为三级 LDO：`VHV → VDD8 → VDD33 → 内核`；外部给 `VDD33` 供 3.3 V 是该手册允许的可选方式，但必须满足 `VDD33 ≤ VDD8 ≤ VHV`。`VDD8_SEL=01`（8.0 V，7.8–8.2 V）要求 `VHV ≥ 8.8 V`；`VDD8_SEL=00`（5.0 V）要求 `VHV ≥ 5.8 V`。本方案焊 MOSFET 选 8 V 档，因为 `VGS = VDD8`，否则 `RDS(on)` 和均流风险变大。
@@ -115,12 +115,12 @@ CC2 ── 低电容 ESD ──► PA1（USBPD0 CC2R）
 
 取值计算：分压比 $22/(200+22)=0.0991$，12 V 时引脚为 1.189 V；数据手册的 OVP 上升阈值为 1.5 V，因此硬件 OVP 点为 $1.5/0.0991\approx15.1\text{ V}$，高于 PD 请求的 12 V、低于器件 29 V 上限。引脚绝对上限 `VDD33 − 0.9 V` = 2.4 V，对应 VBUS 24.2 V，高于 OVP 点，因此正常运行时先由 OVP 复位，引脚不会先到上限。源阻抗 $200\text{ k}\parallel22\text{ k}=19.8\text{ k}\Omega$，12 V 时分压电流 54 µA、功耗 0.65 mW；折算分辨率 $0.806/0.0991\approx8.1\text{ mV/LSB}$。`PB4` 同时承担 VHV 检测和硬件过压复位，不能分配其他功能。
 
-CH32M030 直接完成 USB-C/PD 通信与充电许可，替代方案 B 中 `FUSB302B` 与 ESP32-S3 PD policy engine 的组合功能，原理图不装配 `FUSB302B`。功能覆盖：
+CH32M030 直接完成 USB-C/PD 通信与充电许可；方案 B 使用独立的 `CH224Q` PD sink，方案 A/C 原理图不装配 `CH224Q`。功能覆盖：
 
 - USB-C attach、detach 和 CC 状态识别；
 - PD BMC 物理层和消息收发；
 - Source Capabilities 读取；
-- 5 V、9 V、12 V 档位选择；
+- 5 V、9 V、12 V 档位选择；VBUS 工作上限锁定 12 V，不请求 15/20 V PDO；
 - Request、Accept、Reject、Wait 和 PS_RDY；
 - Message ID、GoodCRC、超时、Soft Reset、Hard Reset 和重试；
 - VBUS 实测确认；
@@ -219,13 +219,12 @@ INA240A1 OUT ──┬── 100 Ω ──┬──► PA8 / ADC_IN7
 ```text
 Vin ── Rtop ──┬── Rbottom ── AGND
               │
-              └── 1 kΩ ──┬──► ADC 引脚
-                         100 nF
-                          │
-                         AGND
+              └──► PA4 / ADC_IN5
 ```
 
-计算：$V_{ADC}=V_{in}\times R_{bottom}/(R_{top}+R_{bottom})$。中点比 $82/(10+82)=0.8913$，3.15 V → 2.807 V，满量程 3.70 V；源阻抗 $10\text{ k}\parallel82\text{ k}=8.9\text{ k}\Omega$，分压电流 34 µA，单码约 0.90 mV。RC 截止频率 $1/(2\pi\times1\text{ k}\times100\text{ n})\approx1.59\text{ kHz}$，用于抑制焊接开关噪声。分压电阻用 E24、0.1% 薄膜电阻。
+计算：$V_{ADC}=V_{in}\times R_{bottom}/(R_{top}+R_{bottom})$。中点比 $82/(10+82)=0.8913$，3.15 V → 2.807 V，满量程 3.70 V；源阻抗 $10\text{ k}\parallel82\text{ k}=8.9\text{ k}\Omega$，分压电流 34 µA，单码约 0.90 mV。源阻抗 8.9 kΩ，不使用 100 nF 采样电容或 1 kΩ 串联电阻；按长采样窗口采样，首板噪声不足时再按 6.1 节在 CH32 ADC 引脚评估加 RC，不改变分压比。分压电阻用 E24、0.1% 薄膜电阻。
+
+`R38/R45` 是方案 A/B 复用焊盘：方案 A 装配 `10 kΩ / 82 kΩ`，方案 B 装配 `150 kΩ / 100 kΩ`。每次贴片只按一个方案装配对应阻值，不能同时装配两套，也不能要求同一组阻值同时满足两个方案；方案 B 的分压值只在该方案装配时生效。
 
 总压与单体电压拓扑：
 
@@ -247,7 +246,7 @@ Vin ── Rtop ──┬── Rbottom ── AGND
 
 | 功能 | 引脚 | 设计 | 注意点 |
 | --- | --- | --- | --- |
-| 温度采样 `NTC_SENSE` | `PA14` pin 3 / `ADC_IN9` | 10 kΩ 上拉到 `3V3`，10 kΩ B=3950 NTC 到 `AGND`；25 °C 1.65 V，80 °C 0.372 V，−40 °C 3.22 V | 芯片没有可读的内部温度传感器；NTC 开路按饱和故障处理；上拉电阻用 1%；固件保持 `ISP1_SEL_IO=0`、`QDET1_EN=0`，使 `ADC_IN9` 选 PA14 引脚 |
+| 温度采样 `NTC_SENSE` | `PA14` pin 3 / `ADC_IN9` | 10 kΩ 上拉到 `3V3`，10 kΩ B=3380 NTC 到 `AGND`；25 °C 1.65 V，80 °C 0.482 V，−40 °C 3.166 V | 芯片没有可读的内部温度传感器；NTC 开路按饱和故障处理；上拉电阻用 1%；固件保持 `ISP1_SEL_IO=0`、`QDET1_EN=0`，使 `ADC_IN9` 选 PA14 引脚 |
 | 接触检测 `CH32_CONTACT_SENSE` | `PA7` pin 30 / `ADC_IN2` | 47 kΩ / 43 kΩ 分压，5.9 V → 2.819 V | 焊笔与工件接触确认，不是电流测量；阈值 1.0 V 对应漏极约 2.1 V，与 100 kΩ 下拉兼容 |
 
 拓扑：
@@ -255,14 +254,14 @@ Vin ── Rtop ──┬── Rbottom ── AGND
 ```text
 NTC：3V3 ── 10 kΩ (1%) ──┬── 1 kΩ ──► PA14 / ADC_IN9
                           │             100 nF ── AGND
-                          └── NTC B=3950, 25 °C 10 kΩ ── AGND
+                          └── NTC B=3380, 25 °C 10 kΩ ── AGND
 
 接触：WELD_DRAIN ── 100 kΩ ── AGND（R_DRAIN_DET，接在分压前）
       WELD_DRAIN ── 47 kΩ ──┬── 43 kΩ ── AGND
                              └── 1 kΩ ──► PA7 / ADC_IN2（100 nF 到 AGND）
 ```
 
-NTC 计算：$V=R_{NTC}/(10\text{ k}+R_{NTC})\times3.3$，25 °C（10 kΩ）得 1.65 V，80 °C（约 1.27 kΩ）得 0.372 V，−40 °C（约 402 kΩ）得 3.22 V；NTC 开路时电压抬到 3.3 V，按饱和故障处理。接触计算：`R_DRAIN_DET` 100 kΩ 接在 `WELD_DRAIN` 对 AGND，位于 47 kΩ 之前，不与 43 kΩ 并联；分压比 $43/(47+43)=0.4778$，5.9 V → 2.819 V，阈值 1.0 V 对应漏极 2.09 V；100 kΩ 在 5.9 V 时约 59 µA、0.35 mW。
+NTC 计算：$V=R_{NTC}/(10\text{ k}+R_{NTC})\times3.3$，25 °C（10 kΩ）得 1.65 V，80 °C（约 1.71 kΩ）得 0.482 V，−40 °C（约 236 kΩ）得 3.166 V；NTC 开路时电压抬到 3.3 V，按饱和故障处理。接触计算：`R_DRAIN_DET` 100 kΩ 接在 `WELD_DRAIN` 对 AGND，位于 47 kΩ 之前，不与 43 kΩ 并联；分压比 $43/(47+43)=0.4778$，5.9 V → 2.819 V，阈值 1.0 V 对应漏极 2.09 V；100 kΩ 在 5.9 V 时约 59 µA、0.35 mW。
 
 注意点：`PA14` 同时是 OPA3 内部输出到 `ADC_IN9` 的通道；只要 `ISP1_SEL_IO=0`，`ADC_IN9` 就仍由 PA14 引脚驱动，NTC 读数不受 OPA3 影响。`PA14` 的 Q_DET1 功能保持关闭（`QDET1_EN=0`）。CH32M030 只有 OTP 过温复位：结温过高时强制复位 MCU，不提供温度数值。数据手册中的 `TS` 是存储温度符号，不是温度传感器。
 
@@ -280,10 +279,10 @@ NTC 计算：$V=R_{NTC}/(10\text{ k}+R_{NTC})\times3.3$，25 °C（10 kΩ）得 
 ```text
 TIM1_CH1N (PB8/LO0) ── 2.2 Ω ──► Q1 gate
                     └─ 2.2 Ω ──► Q2 gate
-Q1/Q2 每只：10 kΩ 栅源下拉，源极接 GND_PWR
+Q1/Q2 每只：10 kΩ 栅源下拉，源极接 GND
 TIM1_CH2N (PB10/LO1) ── 2.2 Ω ──► Q3 gate
                      └─ 2.2 Ω ──► Q4 gate
-Q3/Q4 每只：10 kΩ 栅源下拉，源极接 GND_PWR
+Q3/Q4 每只：10 kΩ 栅源下拉，源极接 GND
 VDD8 pin 19 ──► 预驱供电（VGS = VDD8 = 8 V）
 
 INA240 OUT ── 47 kΩ ──┬── 10 kΩ ── AGND
@@ -342,17 +341,17 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | 1 | PA10 | `USER_BUTTON1_N` | GPIO 输入 | 10 kΩ 上拉到 3V3、1 kΩ 串联、100 nF；按下为低；不使用 ISP2 |
 | 2 | PA13 | `CHARGE_REQ` | GPIO 推挽输出，高有效充电请求；直接接 74LVC08 第二门 2B | 10 kΩ 下拉到 GND，复位/高阻默认不请求；不映射为 TIM1_BKIN；外部过流刹车走片内 CMP2 通路 |
 | 3 | PA14 | `NTC_SENSE` | `ADC_IN9` | 10 kΩ / 10 kΩ NTC 分压；保持 `ISP1_SEL_IO=0`、`QDET1_EN=0` |
-| 4 | PB2 | `I2C_SDA` | I²C1 SDA，共 BQ25792/方案 C OLED | 开漏，2.2 kΩ 上拉到 3V3 |
-| 5 | PB3 | `I2C_SCL` | I²C1 SCL，共 BQ25792/方案 C OLED | 开漏，2.2 kΩ 上拉到 3V3 |
+| 4 | PB2 | `I2C_SDA` | I²C1 SDA，共 BQ25792/方案 C OLED | 开漏，4.7 kΩ 上拉到 3V3 |
+| 5 | PB3 | `I2C_SCL` | I²C1 SCL，共 BQ25792/方案 C OLED | 开漏，4.7 kΩ 上拉到 3V3 |
 | 6 | PB4 | `VBUS_SENSE` | `ADC_IN17`、VHV/OVP 检测 | 满足 `PB4 ≤ VDD33−0.9 V` |
 | 7 | PB5 | `CH32_UART_RX` | `UART1_RX`，`UART1_RM=010`；原 XI 不使用 | 与 ESP32-C3 GPIO21 交叉；不使用外部 HSE；关闭 UART 硬件流控；串联电阻/ESD |
 | 8 | PB6 | `CH32_UART_TX` | `UART1_TX`，`UART1_RM=010`；原 XO 不使用 | 与 ESP32-C3 GPIO20 交叉；不使用外部 HSE；关闭 UART 硬件流控；串联电阻/ESD |
 | 9 | PB8 | `GATE_A` | `LO0` / `TIM1_CH1N`，驱动 Q1/Q2 | 每只 MOSFET 独立 2.2 Ω 栅极电阻与 10 kΩ 下拉；复位默认低 |
-| 10 | VSO | `GND_PWR` | 半桥 0 浮地；高侧未使用 | 接功率地，不悬空 |
+| 10 | VSO | `GND` | 半桥 0 浮地；高侧未使用 | 接功率地，不悬空 |
 | 11 | PB9 | `NC` | 高侧 MVO 输出未使用 | NC，不接 |
 | 12 | VB0 | `NC` | 不连接 | NC，不接 Bootstrap 电容或电源 |
 | 13 | PB10 | `GATE_B` | `LO1` / `TIM1_CH2N`，驱动 Q3/Q4 | 每只 MOSFET 独立 2.2 Ω 栅极电阻与 10 kΩ 下拉；复位默认低 |
-| 14 | VS1/VS2/VS3 | `GND_PWR` | 半桥浮地，内部短接；高侧未使用 | 接功率地，不悬空 |
+| 14 | VS1/VS2/VS3 | `GND` | 半桥浮地，内部短接；高侧未使用 | 接功率地，不悬空 |
 | 15 | PB11 | `NC` | 高侧 MVO 输出未使用 | NC，不接 |
 | 16 | VB1/VB2/VB3 | `NC` | 不连接 | 一律 NC，不接 Bootstrap 电容或电源 |
 | 17 | PB13 | `NC` | 高侧 MVO 输出未使用 | NC，不接 |
@@ -367,7 +366,7 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | 26 | PA3 | `SDI_SWDIO` | SDI `SWDIO/SWIO` | 10 kΩ 上拉到 3V3；CC4/ADC_IN16 不复用 |
 | 27 | PB0 | `USB_DP` | USBFS `UDP`，接 USB-C D+ | 串联匹配电阻/ESD，按 USB 差分规则布线 |
 | 28 | PB1 | `USB_DM` | USBFS `UDM`，接 USB-C D− | 串联匹配电阻/ESD，按 USB 差分规则布线 |
-| 29 | PA4 | `MID_V_SENSE` | `ADC_IN5` | 分压/RC 后输入；与 PA6 内部短接，PA6 不单独使用 |
+| 29 | PA4 | `MID_V_SENSE` | `ADC_IN5` | 10 kΩ/82 kΩ 分压后输入，无 100 nF/1 kΩ RC；与 PA6 内部短接，PA6 不单独使用 |
 | 30 | PA7 | `CH32_CONTACT_SENSE` | `ADC_IN2` | 分压/RC 后输入 |
 | 31 | PA8 | `ISENSE_AMP` | `ADC_IN7` / `ISN1`，外部 INA240 输出 | 单端 ADC 采样；`ISP1_NSEL=VSS`，PA8 不接 OPA3 负端 |
 | 32 | ISP1 | `ISENSE_CMP` | ISP1 正输入，接 INA240 经 47 kΩ/10 kΩ 衰减 | 与 `PA8` 同源；OPA3 ×4、VF=0.55 V → `CMP2_P` |
@@ -380,14 +379,15 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | MCU 输出 | `PA13`（QFN32 pin 2）推挽输出 `CHARGE_REQ`，高有效；10 kΩ 下拉，复位/高阻默认不请求 |
 | 去向 | 经静态装配选择接到共用 `CHARGE_REQ` 网络，送 74LVC08APW pin 5（2B） |
 | 静态选择 | 方案 A/C 由 CH32 `PA13` 驱动；方案 B 由 ESP32-S3 `GPIO14` 驱动；未选方案通过 DNI/0 Ω 隔离，禁止同时驱动 |
-| 逻辑 | `CELLS_OK = CELL1_OV_N AND CELL2_OV_N`；`CHARGE_OK = CELLS_OK AND CHARGE_REQ`；`CHARGE_OK` 分别缓冲驱动 TPS2553 EN（高有效）和 `BQ_CE_DRV`；`BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动 BQ25792 CE（低有效），完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2 |
-| 复位/掉电 | PA13 外部 10 kΩ 下拉，CH32 复位或掉电时 `CHARGE_REQ=0`。74LVC08 无供电时自身输出高阻，BQ25792 CE 由 Q_CE 反相级的 R_CE_PU 上拉至 REGN、R_CE_BPD 下拉 Q_CE 栅极，默认保持高；TPS2553 EN 默认关闭。完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2；首板验收必须测 3V3 掉电与 brownout 时 CE/EN 均保持关闭 |
+| 逻辑 | `CELLS_OK = CELL1_OV_N AND CELL2_OV_N`；`CHARGE_OK = CELLS_OK AND CHARGE_REQ`；`CHARGE_OK` 分别缓冲驱动 TPS2553 EN（高有效）和 `BQ_CE_DRV`；`BQ_CE_DRV` 送 BQ25792 本地 HIZ 逻辑转换（见 [charging.md](charging.md) §8.2）控制 `CHG_ILIM_HIZ`，BQ25792 CE 直接接地 |
+| 复位/掉电 | PA13 外部 10 kΩ 下拉，CH32 复位或掉电时 `CHARGE_REQ=0`。74LVC08 无供电时自身输出高阻，BQ25792 本地 HIZ 逻辑转换默认拉低 `CHG_ILIM_HIZ`，BQ25792 默认处于 HIZ；TPS2553 EN 默认关闭。完整拓扑见 [charging.md](charging.md) §8.2；首板验收必须测 3V3 掉电与 brownout 时 HIZ/EN 均保持关闭 |
 | 固件 | 禁止用 I²C 单独绕过硬件许可开启充电；`CHARGE_REQ` 只能在 VBUS、BQ25792 配置、单体与温度检查通过后置高 |
+| 状态读取 | BQ25792 `INT#`（pin 21）不连接；通过 I²C 每 50 ms 轮询状态和 `FLAG` 寄存器，不使用中断 |
 | 过压状态采集 | 当前 CH32 引脚预算未分配 `CELL1_OV_N`/`CELL2_OV_N` 输入；方案 A/C 仅依赖 74LVC08APW 硬件许可切断充电，不能由 MCU 区分单体故障身份。若需显示或记录故障身份，必须在后续修订中增加输入或独立采集器件 |
 
 ### 3.12 I²C 总线与方案 C OLED
 
-CH32M030 的 I2C1 使用 `PB2`（SDA，pin 4）和 `PB3`（SCL，pin 5），开漏，2.2 kΩ 上拉到 `3V3`，总线速率 400 kHz。总线上挂载 BQ25792（7-bit 地址 0x6B）；方案 C 在同一总线上增加 I²C OLED（SSD1306 兼容，7-bit 地址 0x3C，SA0 固定低）。
+CH32M030 的 I2C1 使用 `PB2`（SDA，pin 4）和 `PB3`（SCL，pin 5），开漏，4.7 kΩ 上拉到 `3V3`，总线速率 400 kHz。总线上挂载 BQ25792（7-bit 地址 0x6B）；方案 C 在同一总线上增加 I²C OLED（SSD1306 兼容，7-bit 地址 0x3C，SA0 固定低）。
 
 | 器件 | 地址 | 说明 |
 | --- | --- | --- |
@@ -502,7 +502,7 @@ INA240 OUT ── 47 kΩ/10 kΩ ──► ISP1/OPA3（×4）──► CMP2_P
 - 故障锁存由软件完成：`AOE=0` 保证刹车后不自动重开，但故障记录依赖软件读取 `BIF` 并保存；
 - 每个脉冲的起始 blanking 窗口和末段撤防窗口内没有比较器保护，窗口长度必须在 SOA 与最坏电流上升速率下核算。
 
-共用功率板必须为两套栅极分配提供互斥装配：方案 A/C 将 Q1/Q2 的独立栅极电阻接到 `GATE_A`、Q3/Q4 接到 `GATE_B`，并使用 CH32 片上 `CMP2 → TIM1` 刹车；方案 B 保持单颗 `UCC27624DGN` 的双通道输出，OUTA 经独立 Rg 接 Q1/Q2，OUTB 经独立 Rg 接 Q3/Q4，并使用用户交互板上的 `LM393DGKR → 锁存 → permit → DRIVER_EN_SAFE → UCC27624 EN` 硬件链路。两套栅极网络通过 DNI/`0 Ω` 选择，不得同时连接，也不得让未装配方案的驱动器输出与另一方案并联。方案 A/C 原理图不装配 `UCC27624DGN`、`FUSB302B`、`LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`；方案 B 的功率板不再放置 `LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`。
+共用功率板必须为两套栅极分配提供互斥装配：方案 A/C 将 Q1/Q2 的独立栅极电阻接到 `GATE_A`、Q3/Q4 接到 `GATE_B`，并使用 CH32 片上 `CMP2 → TIM1` 刹车；方案 B 保持单颗 `UCC27624DGN` 的双通道输出，OUTA 经独立 Rg 接 Q1/Q2，OUTB 经独立 Rg 接 Q3/Q4，并使用用户交互板上的 `LM393DGKR → 锁存 → permit → DRIVER_EN_SAFE → UCC27624 EN` 硬件链路。两套栅极网络通过 DNI/`0 Ω` 选择，不得同时连接，也不得让未装配方案的驱动器输出与另一方案并联。方案 A/C 原理图不装配 `UCC27624DGN`、`CH224Q`、`LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`；方案 B 的功率板不再放置 `LM393DGKR`、`SN74LVC1G00DBVR` ×2、`SN74LVC1G11DCKR`。
 
 ## 6. 采样与定时器要求
 
@@ -517,7 +517,7 @@ INA240 OUT ── 47 kΩ/10 kΩ ──► ISP1/OPA3（×4）──► CMP2_P
 
 ### 6.1 ADC 公共电气约束
 
-所有低速通道在 ADC 引脚前使用 1 kΩ 串联电阻和 100 nF 到 `AGND` 的 RC；分压电阻优先选用 E24 值，E24 无法满足比值时只使用 E96 值；分压电阻用 0.1% 薄膜电阻，NTC 上拉用 1%。各通道源阻抗均低于数据手册在 `fADC=18 MHz、TS=59.5 cycles` 下给出的 55 kΩ 上限（值见 3.2、3.6 节）；低速通道必须配置长采样窗口。各通道分压比在 3.2、3.6、3.7 节给出，固件保存每路独立比值，若首板仍有采样建立问题，在分压与 ADC 之间增加 OPA 缓冲，不改变分压比。
+低速通道的 ADC 前端按通道区分，不要求所有通道都使用 1 kΩ + 100 nF：跨板或长线通道（如 `NTC_SENSE`、接触检测）优先在 ADC 引脚放 100 nF 到 `AGND` 作为采样电荷桶和噪声滤波；1 kΩ 串联电阻不是必需，只有需要限制 ESD/瞬态电流或隔离采样电荷时才加，可只在跨板/长线通道保留。本地低阻或源阻抗已低于 55 kΩ 的通道可按噪声实测减小或省略 100 nF。方案 A/C 的 ADC 在功率板 CH32 上，需要时放在 CH32 ADC 引脚，不在用户板重复；`MID_V_SENSE` 按本方案 10 kΩ/82 kΩ（源阻抗 8.9 kΩ）不需要 100 nF，方案 B 的 150 kΩ/100 kΩ 才在交互板 ADC 引脚加 100 nF。分压电阻优先选用 E24 值，E24 无法满足比值时只使用 E96 值；分压电阻用 0.1% 薄膜电阻，NTC 上拉用 1%。各通道源阻抗按 3.2、3.6、3.7 节实际分压值核算；低速通道配置长采样窗口，首板实测采样建立和噪声，不足时再加 RC 或 OPA 缓冲，不改变分压比。
 
 ADC 量程为 `0–VDD33`，3.3 V 名义值对应码值 0–4095，理想分辨率 `3.3/4095 = 0.806 mV/LSB`。各通道按设计输入上限保留约 10% 余量，不顶到 100% 是因为 ADC 参考就是 `VDD33`，满量程会随其波动。`PB4` 的 2.4 V 上限是硬约束。以上分辨率不含电阻容差、ADC 误差和源阻抗影响，精度必须按板级校准结果确定。
 
@@ -620,7 +620,7 @@ ISP2 不使用：`PA10` 已用作 `USER_BUTTON1_N`，其 `ISP2` 功能关闭；�
 
 K8U7 的官方资源是 2 个半桥预驱和 6 个 MV 预驱 IO，不是四路独立低边栅极驱动器。`PB9/HO0`、`PB11/HO1`、`PB13/HO2`、`PB15/HO3` 是高侧或 MVO 输出，输出专用，不能作为 UART RX 或 ADC 输入；`VB0`、`VB1/VB2/VB3` 是高侧自举电源，`VSO`、`VS1/VS2/VS3` 是高侧浮地。
 
-本方案功率级是四只低边并联 MOSFET，因此改用 `PB8/LO0`、`PB10/LO1` 两路低边输出分组驱动，高侧全部不用：`VB0/VB1..VB3` 一律 NC，`VSO/VS1..VS3` 接 `GND_PWR` 而不悬空。四路独立分配会占用四个引脚，分组后释放两个引脚位，但释放出的高侧输出脚不能换成输入功能。
+本方案功率级是四只低边并联 MOSFET，因此改用 `PB8/LO0`、`PB10/LO1` 两路低边输出分组驱动，高侧全部不用：`VB0/VB1..VB3` 一律 NC，`VSO/VS1..VS3` 接 `GND` 而不悬空。四路独立分配会占用四个引脚，分组后释放两个引脚位，但释放出的高侧输出脚不能换成输入功能。
 
 ### 11.4 未键合与不可用引脚
 

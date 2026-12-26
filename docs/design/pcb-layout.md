@@ -138,7 +138,7 @@ INA240A1、输入分压电阻和输入滤波器放在功率 MOSFET PCB 上，不
 
 在功率 PCB 上，INA240 输出只作为 `ISENSE_AMP` 经板对板连接器送用户交互板 ESP32 GPIO1/ADC1_CH0。`DRV5055A4` 夹具通过 `3V3`、`GND`、`H1_OUT`、`H2_OUT` 线束接用户交互板，在用户交互板完成 1.00 kΩ/1.00 kΩ 平均得到 `HALL_ISENSE`；一路经 0 Ω/DNI 作为 GPIO1 的备选测量输入，另一路经 100 kΩ/100 kΩ 衰减送 `LM393DGKR A −IN`。`LM393DGKR B` 用 `HALL_LOW_REF` 监测夹具未连接/低电平失效；A/B 输出并接形成 `OC_GOOD`，在用户交互板本地进入 permit 与 latch。锁存后的 `OC_FAULT_MON` 接 ESP32 GPIO42/MCPWM FAULT0，`DRIVER_EN_SAFE` 经板对板送功率板 UCC27624 EN。
 
-板对板排针传输的网络以 [板对板连接器网络](board-to-board.md) 为准：`3V3` 从功率板 TPS62933DRLR 送至用户交互板；用户交互板只有一张 `GND` 地网，模拟回流与数字/射频回流在布局上分区并在连接器/ADC 附近单点汇合；板对板只传 `GND`，功率板端接 `GND_STAR`，不另传 `AGND`。INA240 输出到用户交互板 ADC 的可选 RC 和串联电阻放在用户交互板、靠近 GPIO1/ADC1_CH0；INA240 的电源去耦放在功率 PCB、靠近 VS 引脚。功率板上的输入网络应按“Kelvin 取样点 → 对称输入分压 → INA240 输入滤波 → INA240”顺序布置，避免输入差分对跨越高电流铜排、栅极走线或续流回路。
+板对板排针传输的网络以 [板对板连接器网络](board-to-board.md) 为准：`3V3` 从功率板 TPS62933DRLR 送至用户交互板；用户交互板只有一张 `GND` 地网，模拟回流与数字/射频回流在布局上分区并在连接器/ADC 附近单点汇合；板对板只传 `GND`，功率板端接 `GND`，不另传 `AGND`。INA240 输出到用户交互板 ADC 的可选 RC 和串联电阻放在用户交互板、靠近 GPIO1/ADC1_CH0；INA240 的电源去耦放在功率 PCB、靠近 VS 引脚。功率板上的输入网络应按“Kelvin 取样点 → 对称输入分压 → INA240 输入滤波 → INA240”顺序布置，避免输入差分对跨越高电流铜排、栅极走线或续流回路。
 
 ## 5. 栅极回路
 
@@ -189,6 +189,8 @@ $$V_{ind}=L_{loop}\times\frac{di}{dt}$$
 | **功率地** | 电容−、MOSFET 源极、续流管阳极回路 | 厚铜，大电流 |
 | **信号地** | MCU、INA240、比较器、分压 | 完整平面 |
 | **单点汇合** | 电容− 端子处 | 星点 |
+
+功率板的 `GND`/`AGND` 分配和单点汇接由 Layout 把控：网表按实际原理图以 `GND` 为地网络，`AGND` 是本地模拟回流分区，不要求独立网表网络；Layout 在电容− 端子处把模拟回流分区、Kelvin 源极回流和功率回流单点汇合。
 
 ### 7.2 规则
 
@@ -255,6 +257,7 @@ $$V_{ind}=L_{loop}\times\frac{di}{dt}$$
 | 端接 | **M6 螺栓压接铜鼻**，不用插接件 |
 | PCB 侧 | 焊盘 + M6 螺柱，直接压在铜箔上 |
 | 应力消除 | 扎带固定在板上 |
+| 丝印 | 两个端子分别标 `WELD_PEN1`（`PACK+`）和 `WELD_PEN2`（`DRAIN`）；空间不足时用 `PEN1`/`PEN2`，但必须在附近标 `PACK+`/`DRAIN`。不得标成 `+`/`-` 或 `WELD-`：`WELD_DRAIN` 是低边开关漏极，不是地 |
 
 **不要用插接件**：25 mm² 的接触电阻与可靠性都不如螺栓压接。
 
@@ -264,10 +267,33 @@ $$V_{ind}=L_{loop}\times\frac{di}{dt}$$
 | --- | --- |
 | 座子 | 16 pin 沉板式，带固定脚 |
 | 走线 | 5 A 以内，1 mm 宽足够 |
-| ESD | VBUS 加 TVS（SMBJ24A） |
-| 保险丝 | 5 A 慢断，串联在 VBUS |
+| CC 交叉 | CH224Q `CC1/CC2` 与 USB-C 座 `CC1/CC2` 交叉连接，仅为布局方便；CH224Q 为 sink-only，`CC1/CC2` 对称，不影响 PD 协商，仅方向检测结果互换；两路均保留 ESD 和 220 pF，走线短且对称；若换成 source/DRP 或使用 VCONN 需重新核对 |
+| ESD | `D16` TVS 放在连接器侧 `VBUS_UNSAFE` 对 GND；22 V 工作、IEC 61000-4-2 器件，按实际 Ipp 的 Vc 确认 eFuse 输入 <28 V（如 TDS2211P，需核实）；SMF20A 标称 IEC 61000-4-2 ±30 kV，但 Vc=32.4 V 不能保证 eFuse 输入 <28 V，保留时需实测；12 V 工作 TVS 不得放在 eFuse 前 |
+| eFuse | `TPS259470ARPWR` 放在连接器与所有板内负载之间；`VBUS_UNSAFE` 进 pin 5，`VBUS` 从 pin 6 出，pin 8 就近接地 |
+| 输入/输出电容 | `C_IN` 10 µF + 100 nF 靠近 pin 5/8，100 nF 最近；`C_OUT` 100 nF 紧贴 pin 6/8；大容量 VBUS 电容放 eFuse 输出侧 |
+| 控制外围 | `R1/R2/R3` 靠近 pin 1/2，`RILM` 靠近 pin 9，`C_DVDT`/`C_ITIMER` 靠近 pin 7/10；高阻节点远离 SW 和栅极驱动 |
+| 网络隔离 | `VBUS_UNSAFE`、`VBUS` 分开；不得在 eFuse 外给后级负载另走旁路 |
+| GND/回流 | `GND` pin 8 就近过孔接地；eFuse 下方和输入/输出电容之间避免长回流路径 |
+| FLT | 若接 MCU，按低速 GPIO 处理；不用时仅引测试点 |
 
-### 9.3 机械
+布局约束：
+
+- eFuse 靠近 USB-C 座放置；`VBUS_UNSAFE` 上 `D16` 并接到 GND，按 `VBUS_UNSAFE → eFuse IN → eFuse OUT → VBUS` 短而直，禁止在 eFuse 外另走旁路。
+- `D16` 紧贴连接器 VBUS/GND。
+- `C_IN` 的 10 µF + 100 nF 靠近 pin 5/8，100 nF 最近；`C_OUT` 的 100 nF 紧贴 pin 6/8；`VBUS_UNSAFE`/`VBUS` 大电流走线按 3 A 以上设计，1 mm 宽以上。
+- `R1/R2/R3` 靠近 pin 1/2，`RILM` 靠近 pin 9，`C_DVDT`/`C_ITIMER` 靠近 pin 7/10；这些高阻节点远离 SW、栅极驱动和功率回路。
+- `VBUS_UNSAFE` 只保留连接器、D16、C_IN 和 eFuse 输入；所有板内负载都在 `VBUS`，确保反向阻断覆盖所有放电路径。
+
+### 9.3 板对板 2×6P 连接器
+
+| 项 | 做法 |
+| --- | --- |
+| 连接器 | U7/U9 均为 `HC-PM254-8.5H-2x6PS`，2×6P，2.54 mm，立贴 |
+| 引脚与丝印 | 引脚网络名和丝印短名以 [board-to-board.md](board-to-board.md) 的“2×6P 连接器引脚锁定”为准；pin 1 处必须有三角/圆点标记 |
+| 丝印标注 | 按 pin 号逐针标短名（如 `SCL`、`CHG_REQ`、`PACK_V`、`EN_SAFE`），并标出 `U7`/`U9`；不得只标连接器编号 |
+| 防错 | U7/U9 外形相同，丝印必须能区分两者和 pin 1 方向；不得依赖插反防呆 |
+
+### 9.4 机械
 
 | 项 | 值 |
 | --- | --- |

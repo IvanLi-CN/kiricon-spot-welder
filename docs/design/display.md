@@ -81,7 +81,7 @@ FPC 12 pin 定义如下：
 
 ### 4.2 为什么把调光挪到 LED 支路
 
-3V3 固定为 3.3 V，显示逻辑、ESP32、INA240 和 FUSB302B 不再随背光占空比改变。背光只在 LED 支路上斩波，SPI 电平、ADC 参考和控制器复位行为保持确定。
+3V3 固定为 3.3 V，显示逻辑、ESP32、INA240 和 CH224Q I²C 不再随背光占空比改变。背光只在 LED 支路上斩波，SPI 电平、ADC 参考和控制器复位行为保持确定。
 
 | 改动 | 收益 |
 | --- | --- |
@@ -152,7 +152,7 @@ $$I_{LED}=\frac{V_{sense}}{R_{BL}}\quad\Rightarrow\quad 1\ \text{LSB}\approx\fra
 
 ### 4.6 对 3V3 轨的影响
 
-背光为 20 kHz、峰值约 88.7 mA 的脉冲负载；LEDA 旁放置 1 µF X7R，3V3 的输出电容与控制环承担负载瞬态，统一 3V3 设计见 [power.md](power.md)。采样窗口取整数个 PWM 周期以减少背光纹波进入 ADC；ESP32、INA240 和 FUSB302B 各自就地去耦。
+背光为 20 kHz、峰值约 88.7 mA 的脉冲负载；LEDA 旁放置 1 µF X7R，3V3 的输出电容与控制环承担负载瞬态，统一 3V3 设计见 [power.md](power.md)。采样窗口取整数个 PWM 周期以减少背光纹波进入 ADC；ESP32、INA240 和 CH224Q 各自就地去耦。
 
 ### 4.7 轨内负载
 

@@ -19,12 +19,14 @@ flowchart LR
   HALL["焊笔线夹具<br/>DRV5055A4 ×2"] --> PROT
   DRV --> SW
   MCU -->|I²C| CHG
-  MCU -->|I²C + INT_N| PD["FUSB302B<br/>PD PHY"]
+  MCU -->|I²C| PD["CH224Q<br/>PD sink"]
   PD --> IN_USB
   SW --> PEN["焊笔 60 cm / 25 mm²"]
   PEN --> WORK["镍带 / 复合带"]
-  OVP -->|CE 切断| CHG
+  OVP -->|HIZ 停充| CHG
 ```
+
+BQ25792 的 `INT#`（pin 21）不连接，充电状态和故障通过 I²C 每 50 ms 轮询；不使用中断跨板。
 
 电源树与各轨电压见 [power.md](power.md)（3V3 共用，栅极电源按方案区分）；方案 B 的 PD 协议与联锁见 [pd.md](pd.md)，方案 A/C 的 PD 实现见 [mcu-a.md](mcu-a.md)。
 

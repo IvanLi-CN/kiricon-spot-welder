@@ -272,7 +272,7 @@ COUNTDOWN 期间接触断开或短按则退回 AUTO，避免误焊；CHECK 只�
 | AUTO 超时 | 30 s 无放电 | 退回 SAFE | 固件 | 固件 |
 | 上电互锁 | 上电即接触 | 不放电 | SAFE/CHECK 状态 + 外部请求下拉 | 固件+硬件 |
 | 输出短接 | 进入 AUTO 时高于接触阈值（ADC 1.0 V） | 拒绝进入，状态 LED 亮 | 接触检测：方案 B GPIO5/ADC1；方案 A/C CH32 PA7/ADC_IN2 | 固件 |
-| VBUS 过流 | >5 A | 熔断 | 5 A 慢断保险丝 | **硬件** |
+| VBUS 过流 | >4.45 A（eFuse 限流） | 限制输入电流/关断 | 功率板 TPS259470ARPWR eFuse | **硬件** |
 | MOSFET 短路 | — | 无法检测 | 见 §7.4 | 已知缺口 |
 
 **方案 A/C 的差异**：过流主关断由 CH32 `ISP1 → OPA3 → CMP2` 输出至 `TIM1` 刹车输入、由 `CMP2_BK_EN=1` 使能完成，无外部 `LM393DGKR`、fault latch、permit 或 `OC_FAULT_MON`；故障状态由 `TIM1` `BIF` 记录并由软件清除，`PA13` 为 `CHARGE_REQ`（不是方案 B 的 GPIO14；GPIO15 用作 `WELD_PWM_B`）；栅极为 CH32 `LO0/LO1` 分组输出，`VDD8` 由内部 LDO 生成，无 UCC27624；总压来自 BQ25792 VBAT，NTC 为 CH32 `PA14/ADC_IN9`，具体见 [mcu-a.md](mcu-a.md) 3.1、3.6、3.8、3.11 节。
@@ -324,11 +324,11 @@ MCPWM 配置、外部 permit 和 driver gate 波形必须同屏验证；看门�
 
 | 项 | 规格 |
 | --- | --- |
-| 传感器 | NTC 10 kΩ，B=3950 |
+| 传感器 | NTC 10 kΩ，B=3380 |
 | 位置 | MOSFET 铜箔中央，贴近器件 |
 | 分压 | 10 kΩ 上拉至 3V3 |
 | MCU 输入 | GPIO6 / ADC1_CH5 |
-| 阈值 | 80 ℃ 禁焊，60 ℃ 恢复 |
+| 阈值 | 80 ℃ 禁焊（0.482 V），60 ℃ 恢复（0.769 V） |
 | 迟滞 | 20 ℃ |
 
 ### 7.6 固件看门狗
