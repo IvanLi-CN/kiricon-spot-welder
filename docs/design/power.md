@@ -105,7 +105,7 @@ BQ25792 是 VBUS 输入（USB-C 或非 PD 12 V）到 2S 超级电容的升降压
 | EN | 悬空 | TPS62933DRLR EN 内部上拉，悬空即使能；不使用 `POWER_ENABLE` |
 | 型号 | `TPS62933DRLR`（无 PG） | 第 7 脚按 TPS62933DRLR 数据手册的 SS 要求处理 |
 | BOOT | `3V3_BST` | 100 nF 到 SW |
-| L2 | 3.3 µH（`FTC252012S3R3MBCA`） | `Irms` 1.8 A max、`Isat` 2.5 A max；1 A 负载下峰值约 1.3 A |
+| L2 | 3.3 µH（`FTC252012S3R3MBCA`） | `Irms` 1.8 A max、`Isat` 2.5 A max；1 A 负载下峰值约 1.3 A，满足满载峰值要求。已知风险：`Isat` 低于 TPS62933 `IHS_LIMIT` 最小 4.2 A，输出短路或严重过载时电感可能饱和；依靠谷值限流和 hiccup，不满足 TI 的“短路不饱和”理想建议，作为已接受风险记录 |
 | CIN | 10 µF + 100 nF | 贴 VIN/GND |
 | COUT | 22 µF + 100 nF | 贴 OUT/GND，按 DC bias 核对有效电容 |
 | 封装 | SOT583 (DRL) | 无 PowerPAD；按 TI layout 保持 SW 短、远离 ADC/CH224Q/RF 回流 |
@@ -206,6 +206,7 @@ BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保�
 | 3V3 峰值电流 | Wi-Fi 发射、刷屏、PD、ADC、背光同时运行 | 不触发 brownout，纹波在 ADC/RF 预算内 |
 | TPS62933DRLR 热 | VBUS 最高 12 V、1 A 设计额定（740 mA 预算） | 不进入热保护，输出稳定 |
 | 3V3 负载瞬态 | 0→ESP32/Wi-Fi 峰值、焊接干扰 | 电压恢复和纹波满足 ESP32/ADC 预算 |
+| 3V3 短路/严重过载 | 输出短路或严重过载，记录电感电流与 SW 波形 | 进入限流/hiccup 且无永久损坏；电感可能饱和，按已知风险记录，不要求短路时保持不饱和 |
 | 栅极驱动电源 | 12 V 和 5 V 输入下测 UCC27624 VDD、Vgs 和 UVLO | 12 V 时 Vgs 不超过 ±20 V/18 V 钳位；5 V 时 VDD ≥4.5 V；无危险过冲 |
 | 上电顺序 | 同屏测 SYS、3V3、UCC27624 VDD/VBUS、焊接请求/栅极输出初态 | driver 和充电请求默认关闭 |
 | VBUS 异常 | 低压、过压、detach、Hard Reset | 充电请求关闭，电容不被过充 |
