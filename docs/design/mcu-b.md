@@ -18,7 +18,7 @@ ESP32-S3 负责：
 
 - 扫描五向摇杆并驱动 SPI 屏幕、蜂鸣器和状态指示；
 - 通过板间 I²C 管理 `BQ25792` 和功率板上的 `CH224Q`，读取 CH224Q 的握手状态、档位和电流能力；
-- 读取 BQ25792 `CHG_INT`（`INT#`）中断或轮询 BQ25792 状态；CH224Q 独立完成 USB-PD sink 握手，ESP32 不运行 PD policy engine；
+- 通过 I²C 每 50 ms 轮询 BQ25792 状态和 `FLAG` 寄存器（不使用 `INT#`）；CH224Q 独立完成 USB-PD sink 握手，ESP32 不运行 PD policy engine；
 - 读取板间传来的 `ISENSE_AMP`、电容电压、接触、温度；通过 I²C 读取 BQ25792 的 VBUS ADC；`H1_OUT/H2_OUT` 从焊笔线夹具接入用户交互板并平均为 `HALL_ISENSE`，作为备选测量；
 - 运行 SAFE、CHECK、AUTO、DEBOUNCE、COUNTDOWN、FIRING、COOLDOWN 和 FAULT 状态机；
 - 通过 MCPWM 产生预焊、间隔和主焊波形请求；
@@ -53,7 +53,7 @@ ESP32-S3 不负责单体过压最终切断或千安级过流主关断；过流�
 | 10 | 15 | `JOY_UP_N` | GPIO 输入，低有效 | 10 kΩ 外部上拉 |
 | 11 | 16 | `CELL1_OV_N` | ADC2_CH0 / 数字输入 | 外部保护级 4.7 kΩ 上拉；报警为低 |
 | 12 | 17 | `CELL2_OV_N` | ADC2_CH1 / 数字输入 | 外部保护级 4.7 kΩ 上拉；报警为低 |
-| 13 | 18 | `CHG_INT` | GPIO 输入，下降沿中断 | BQ25792 `INT#` 开漏低有效 256 µs 脉冲，功率板 10 kΩ 上拉到 3V3 |
+| 13 | 18 | `NC` | 不分配 | 原中断输入已移除；BQ25792 `INT#` 不连接，固件通过 I²C 轮询状态/`FLAG` |
 | 14 | 19 | `CHARGE_REQ` | GPIO 输出，高有效请求 | 10 kΩ 外部下拉；复位不请求 |
 | 15 | 21 | `WELD_PWM_B` | MCPWM 输出，UCC27624 INB（B 组 Q3/Q4） | UCC 输入内部 120 kΩ 下拉；GPIO15 复位为高阻，无外部下拉要求 |
 | 16 | 22 | `JOY_DOWN_N` | GPIO 输入，低有效；RTC GPIO | 10 kΩ 外部上拉 |
@@ -140,13 +140,13 @@ GPIO42 接收用户交互板本地持续有效的 `OC_FAULT_MON`，配置 MCPWM 
 
 ## 5. I²C、PD 与板间边界
 
-GPIO17/18 通过板间连接器连接 `BQ25792` 与功率板 `CH224Q`。GPIO13 接收 BQ25792 `CHG_INT`（`INT#`）中断；CH224Q 的 `PG` 当前不连接，不作为中断源。CH224Q 独立完成 Type-C attach、PD 握手和默认 12 V 请求；ESP32 通过 I²C 读取 CH224Q 状态/电流能力，并通过 BQ25792 VBUS ADC 确认实际 VBUS，不运行 PD policy engine。详细流程见 [方案 B USB PD 设计](pd.md)。
+GPIO17/18 通过板间连接器连接 `BQ25792` 与功率板 `CH224Q`。GPIO13 不分配；BQ25792 `INT#` 不连接，ESP32 通过 I²C 每 50 ms 轮询 BQ25792 状态和 `FLAG` 寄存器。CH224Q 的 `PG` 当前不连接，不作为中断源。CH224Q 独立完成 Type-C attach、PD 握手和默认 12 V 请求；ESP32 通过 I²C 读取 CH224Q 状态/电流能力，并通过 BQ25792 VBUS ADC 确认实际 VBUS，不运行 PD policy engine。详细流程见 [方案 B USB PD 设计](pd.md)。
 
 GPIO19/20 作为 USB Serial/JTAG，走用户交互板的独立 USB-C 调试口；不复用功率板 PD USB-C 的 `D+/D−`，也不经过板间连接器。
 
-I²C 总线只由当前装配方案的 MCU 驱动。方案 A 与方案 B 使用静态 BOM/DNI 或 `0 Ω` 配置选择 I²C 主机，CH32M030、ESP32-C3 和 ESP32-S3 不会同时成为活动主机。未选方案的上拉、复位、INT、采样和功率控制路径断开或保持安全状态。
+I²C 总线只由当前装配方案的 MCU 驱动。方案 A 与方案 B 使用静态 BOM/DNI 或 `0 Ω` 配置选择 I²C 主机，CH32M030、ESP32-C3 和 ESP32-S3 不会同时成为活动主机。未选方案的上拉、复位、采样和功率控制路径断开或保持安全状态。
 
-板间连接器的完整网络、方向和端点以 [板对板连接器网络](board-to-board.md) 为唯一来源；本方案包含电源/地、I²C/`CHG_INT`、模拟采样、充电/过压状态、`DRIVER_EN_SAFE` 以及焊接控制网络。`DRIVER_EN_REQ`、`FAULT_CLEAR_N`、`OC_FAULT_MON` 均为用户交互板本地信号，不跨板。
+板间连接器的完整网络、方向和端点以 [板对板连接器网络](board-to-board.md) 为唯一来源；本方案包含电源/地、I²C、模拟采样、充电/过压状态、`DRIVER_EN_SAFE` 以及焊接控制网络。`DRIVER_EN_REQ`、`FAULT_CLEAR_N`、`OC_FAULT_MON` 均为用户交互板本地信号，不跨板。
 
 原始 `WELD_DRAIN`、功率源极 Kelvin、未缓冲的高压/高阻节点和 INA240 输入不跨越板间连接器；经过分压/缓冲的测量网络按 [板对板连接器网络](board-to-board.md) 跨板。`OC_REF` 和 `HALL_LOW_REF` 在用户交互板本地产生，不跨越板间连接器。
 
@@ -172,7 +172,7 @@ ESP32-S3 的 watchdog、MCPWM fault 和软件状态机不能替代用户交互�
 - `DRV5055A4` 夹具在 0 A、900 A、1400 A、2000 A 下 `HALL_ISENSE` 输出与 `0 Ω/DNI` 备选 ADC 通道可用，过流比较器按 `OC_REF` 动作；夹具未连接或 `HALL_OC < HALL_LOW_REF` 时 `OC_GOOD=0`；
 - `OC_FAULT_MON` 能触发 MCPWM 二级封锁并保持故障显示；
 - I²C、CH224Q attach、12 V 默认请求、5/9/12 V 档位、detach 和 Hard Reset 正常；CH224Q 状态与 BQ25792 VBUS ADC 一致；
-- `CHG_INT`（如使用）能捕获 BQ25792 的约 256 µs 低脉冲，并经 I²C 读取状态；
+- BQ25792 状态/`FLAG` 轮询：每 50 ms 经 I²C 读取状态和 `FLAG`；`FLAG` 读取后清零，不依赖 `INT#` 脉冲，不误触发充电许可；
 - USB 调试、I²C、模拟测量和故障信号在焊接干扰下满足完整性要求；
 - 屏幕、五向摇杆、蜂鸣器和功率控制同时工作时 3V3 不 brownout；
 - VBUS/UCC27624 VDD 在 12 V 和 5 V 输入下单发及连续焊接不跌出 UCC27624 UVLO。

@@ -38,10 +38,10 @@ ESP32 负责：
 - 通过 I²C 读取 CH224Q 的协议状态、当前档位、最大电流和 SRCCAP，确认 PD 握手结果；
 - 通过 BQ25792 的 16-bit VBUS ADC（`REG35_VBUS_ADC`，1 mV/LSB）确认实际 VBUS 不超过 12 V；
 - 配置 BQ25792 的 `VREG`、`VSYSMIN`、充电电流和定时器，并在检查通过后置位 `CHARGE_REQ`；
-- 通过 `CHG_INT`（BQ25792 `INT#`）接收充电器事件中断，或在不使用中断时通过 I²C 轮询状态；
+- 每 50 ms 通过 I²C 轮询 BQ25792 状态和 `FLAG` 寄存器；BQ25792 `INT#` 不连接，不使用中断；
 - 在 detach、Hard Reset、VBUS 异常、I²C 故障或 brownout 时撤销 `CHARGE_REQ`。
 
-`CHG_INT` 是 BQ25792 pin 21 的 `INT#`，为开漏、低有效、约 256 µs 脉冲的充电器中断输出，不是 I²C 总线中断，也不是 CH224Q 的中断。它用于通知 BQ25792 的充电状态或故障；需要外部 `10 kΩ` 上拉到 1.8 V 或 3.3 V（本项目用 3V3）并接到 MCU GPIO。MCU 用下降沿捕获后通过 I²C 读取 BQ25792 状态，不能假设 INT# 会一直保持低直到清除。若不使用，可保持未连接并由固件轮询 BQ25792 状态。
+BQ25792 的 `INT#`（pin 21）是开漏、低有效、约 256 µs 脉冲的充电器中断输出，不是 I²C 总线中断，也不是 CH224Q 的中断。本项目不连接 `INT#`，也不把 `INT#` 引到 ESP32 或板对板连接器；固件通过 I²C 每 50 ms 轮询 BQ25792 状态和 `FLAG` 寄存器。`FLAG` 会锁存事件并在主机读取后清零，因此不需要捕获 256 µs 脉冲；充电许可、过压和过流仍由硬件链路独立保证。
 
 ## 4. 充电联锁
 
@@ -55,10 +55,10 @@ CH224Q（独立 PD sink，默认 12 V） + ESP32（I²C 状态读取 + VBUS ADC 
 CELL1_OV_N ─┐
 CELL2_OV_N ─┼─ AND(gate 1) → CELLS_OK ─┐
                                       ├─ AND(gate 2) → CHARGE_OK ─┬─ buffer(gate 3) → TPS2553_EN（高有效）
-CHARGE_REQ ───────────────────────────┘                           └─ buffer(gate 4) → BQ_CE_DRV → Q_CE 反相级 → BQ25792 CE（低有效）
+CHARGE_REQ ───────────────────────────┘                           └─ buffer(gate 4) → BQ_CE_DRV → BQ25792 本地 HIZ 逻辑转换 → CHG_ILIM_HIZ（低有效 HIZ）；BQ25792 CE 直接接地
 ```
 
-PD 握手成功不等于允许充电。CH224Q 状态、VBUS 实测、BQ25792 配置以及单体/温度检查通过后，固件才置位 `CHARGE_REQ`；硬件再用 `CELLS_OK AND CHARGE_REQ` 生成 `CHARGE_OK`，分别经门 3/4 缓冲成 `TPS2553_EN` 和 `BQ_CE_DRV`，其中 `TPS2553_EN` 高有效，`BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动低有效 `BQ25792 CE`（完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2）。`CELL1_OV_N`/`CELL2_OV_N` 不经过固件，直接参与 `CELLS_OK` 的硬件切断。CH224Q 和 ESP32 都不得绕过现有单体过压硬件切断链路。
+PD 握手成功不等于允许充电。CH224Q 状态、VBUS 实测、BQ25792 配置以及单体/温度检查通过后，固件才置位 `CHARGE_REQ`；硬件再用 `CELLS_OK AND CHARGE_REQ` 生成 `CHARGE_OK`，分别经门 3/4 缓冲成 `TPS2553_EN` 和 `BQ_CE_DRV`，其中 `TPS2553_EN` 高有效，`BQ_CE_DRV` 送 BQ25792 本地 HIZ 逻辑转换（完整拓扑见 [charging.md](charging.md) §8.2）控制 `CHG_ILIM_HIZ`，BQ25792 CE 直接接地。`CELL1_OV_N`/`CELL2_OV_N` 不经过固件，直接参与 `CELLS_OK` 的硬件切断。CH224Q 和 ESP32 都不得绕过现有单体过压硬件切断链路。
 
 ## 5. 电压档位
 
@@ -83,9 +83,9 @@ PD 握手成功不等于允许充电。CH224Q 状态、VBUS 实测、BQ25792 配
 
 - CH224Q `VHV` 和 `VBUS` 接 `VBUS`，`VHV` 就近放 `1 µF` 去耦电容；`CFG1` 用 `24 kΩ` 1% 电阻接 GND，默认请求 12 V；
 - CH224Q `CFG2/SCL`、`CFG3/SDA` 与 BQ25792 共用 I²C，上拉到 3V3；I²C 电平、地址 `0x22/0x23` 和 BQ25792 `0x6B` 不冲突；
-- `PG` 当前不连接；若需要 PD 完成/电源就绪中断，可单独引到 MCU GPIO，不得与 `CHG_INT` 混用；
+- `PG` 当前不连接；若需要 PD 完成/电源就绪中断，可单独引到 MCU GPIO，不得当作 BQ25792 `INT#` 使用；
 - CC 走线远离焊接功率回路和栅极回路，两路 CC 均保留 ESD 和 220 pF；
-- `CHG_INT` 是 BQ25792 `INT#` 开漏低有效 256 µs 脉冲输出，需要 `10 kΩ` 上拉到 3V3；若使用，经板对板接 ESP32 GPIO13；
+- BQ25792 `INT#` 不连接；不需要 `10 kΩ` 上拉，也不经板对板连接器；固件按第 3 节轮询状态/`FLAG`；
 - VBUS 保留 `TPS259470ARPWR` eFuse、`D16` TVS 和 BQ25792 电源路径；CH224Q 内置 OVP 不作为主保护；
 - CH224Q、BQ25792 和 ESP32 的 I²C 地址、复位和掉电状态完成总线级核对。
 
@@ -100,4 +100,4 @@ PD 握手成功不等于允许充电。CH224Q 状态、VBUS 实测、BQ25792 配
 | Hard Reset | 注入协议异常或使用测试器 | 充电关闭并可重新握手 |
 | VBUS 异常 | 限压/限流电源与异常适配器 | 不允许过充、不触发 brownout |
 | CH224Q I²C | 读取 `0x09`、`0x50`、`0x60–0x8F` | 状态与实际握手/档位一致；总线恢复后可读 |
-| CHG_INT（如使用） | 触发 BQ25792 状态/故障事件 | INT# 输出约 256 µs 低脉冲，MCU 下降沿捕获后经 I²C 读状态；不误触发充电许可 |
+| BQ25792 状态/`FLAG` 轮询 | 触发 BQ25792 状态/故障事件（不接 `INT#`） | 每 50 ms 经 I²C 读取状态和 `FLAG`；`FLAG` 读取后清零；不误触发充电许可 |

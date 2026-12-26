@@ -224,6 +224,8 @@ Vin ── Rtop ──┬── Rbottom ── AGND
 
 计算：$V_{ADC}=V_{in}\times R_{bottom}/(R_{top}+R_{bottom})$。中点比 $82/(10+82)=0.8913$，3.15 V → 2.807 V，满量程 3.70 V；源阻抗 $10\text{ k}\parallel82\text{ k}=8.9\text{ k}\Omega$，分压电流 34 µA，单码约 0.90 mV。源阻抗 8.9 kΩ，不使用 100 nF 采样电容或 1 kΩ 串联电阻；按长采样窗口采样，首板噪声不足时再按 6.1 节在 CH32 ADC 引脚评估加 RC，不改变分压比。分压电阻用 E24、0.1% 薄膜电阻。
 
+`R38/R45` 是方案 A/B 复用焊盘：方案 A 装配 `10 kΩ / 82 kΩ`，方案 B 装配 `150 kΩ / 100 kΩ`。每次贴片只按一个方案装配对应阻值，不能同时装配两套，也不能要求同一组阻值同时满足两个方案；方案 B 的分压值只在该方案装配时生效。
+
 总压与单体电压拓扑：
 
 ```text
@@ -377,9 +379,10 @@ PC5： 3V3 ── 10 kΩ ──┬── 1 kΩ ──► PC5 / USER_BUTTON2_N
 | MCU 输出 | `PA13`（QFN32 pin 2）推挽输出 `CHARGE_REQ`，高有效；10 kΩ 下拉，复位/高阻默认不请求 |
 | 去向 | 经静态装配选择接到共用 `CHARGE_REQ` 网络，送 74LVC08APW pin 5（2B） |
 | 静态选择 | 方案 A/C 由 CH32 `PA13` 驱动；方案 B 由 ESP32-S3 `GPIO14` 驱动；未选方案通过 DNI/0 Ω 隔离，禁止同时驱动 |
-| 逻辑 | `CELLS_OK = CELL1_OV_N AND CELL2_OV_N`；`CHARGE_OK = CELLS_OK AND CHARGE_REQ`；`CHARGE_OK` 分别缓冲驱动 TPS2553 EN（高有效）和 `BQ_CE_DRV`；`BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动 BQ25792 CE（低有效），完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2 |
-| 复位/掉电 | PA13 外部 10 kΩ 下拉，CH32 复位或掉电时 `CHARGE_REQ=0`。74LVC08 无供电时自身输出高阻，BQ25792 CE 由 Q_CE 反相级的 R_CE_PU 上拉至 REGN、R_CE_BPD 下拉 Q_CE 栅极，默认保持高；TPS2553 EN 默认关闭。完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2；首板验收必须测 3V3 掉电与 brownout 时 CE/EN 均保持关闭 |
+| 逻辑 | `CELLS_OK = CELL1_OV_N AND CELL2_OV_N`；`CHARGE_OK = CELLS_OK AND CHARGE_REQ`；`CHARGE_OK` 分别缓冲驱动 TPS2553 EN（高有效）和 `BQ_CE_DRV`；`BQ_CE_DRV` 送 BQ25792 本地 HIZ 逻辑转换（见 [charging.md](charging.md) §8.2）控制 `CHG_ILIM_HIZ`，BQ25792 CE 直接接地 |
+| 复位/掉电 | PA13 外部 10 kΩ 下拉，CH32 复位或掉电时 `CHARGE_REQ=0`。74LVC08 无供电时自身输出高阻，BQ25792 本地 HIZ 逻辑转换默认拉低 `CHG_ILIM_HIZ`，BQ25792 默认处于 HIZ；TPS2553 EN 默认关闭。完整拓扑见 [charging.md](charging.md) §8.2；首板验收必须测 3V3 掉电与 brownout 时 HIZ/EN 均保持关闭 |
 | 固件 | 禁止用 I²C 单独绕过硬件许可开启充电；`CHARGE_REQ` 只能在 VBUS、BQ25792 配置、单体与温度检查通过后置高 |
+| 状态读取 | BQ25792 `INT#`（pin 21）不连接；通过 I²C 每 50 ms 轮询状态和 `FLAG` 寄存器，不使用中断 |
 | 过压状态采集 | 当前 CH32 引脚预算未分配 `CELL1_OV_N`/`CELL2_OV_N` 输入；方案 A/C 仅依赖 74LVC08APW 硬件许可切断充电，不能由 MCU 区分单体故障身份。若需显示或记录故障身份，必须在后续修订中增加输入或独立采集器件 |
 
 ### 3.12 I²C 总线与方案 C OLED

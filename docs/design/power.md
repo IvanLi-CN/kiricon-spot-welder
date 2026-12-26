@@ -110,7 +110,7 @@ BQ25792 是 VBUS 输入（USB-C 或非 PD 12 V）到 2S 超级电容的升降压
 | COUT | 22 µF + 100 nF | 贴 OUT/GND，按 DC bias 核对有效电容 |
 | 封装 | SOT583 (DRL) | 无 PowerPAD；按 TI layout 保持 SW 短、远离 ADC/CH224Q/RF 回流 |
 
-充电许可逻辑只由单体过压报警和充电请求决定；单一 `CHARGE_REQ` 不能绕过 `CELLS_OK` 和 PD 许可。3V3 掉电时 74LVC08 无供电，后级 CE/EN 必须保持默认关闭，并在首板上电/掉电测试中验收。
+充电许可逻辑只由单体过压报警和充电请求决定；单一 `CHARGE_REQ` 不能绕过 `CELLS_OK` 和 PD 许可。3V3 掉电时 74LVC08 无供电，后级 HIZ/EN 必须保持默认关闭，并在首板上电/掉电测试中验收。
 
 ### 4.2 3V3 负载预算
 
@@ -153,7 +153,7 @@ Wi-Fi 射频回流、ADC 模拟回流、CH224Q CC/I²C 和 gate driver 回流不
 
 本节按方案 B 的 `ESP32-S3FH4R2 + CH224Q` 编写。方案 A/C 的 USB-C/PD 由 CH32M030 `USBPD0` 承担，充电请求为 `PA13`；`VHV` 取自 USB-C VBUS，USB 拔出时 `VHV` 和 `3V3` 掉电，且 VBUS 低于约 8.8 V 时 `VDD8` 达不到 8 V（与是否经过 PD 协商无关；非 PD 12 V 直接输入只要 VBUS 足够即可），焊接必须由软件联锁禁止，详见 [mcu-a.md](mcu-a.md) 3.1、3.11 节。方案 C 复用方案 A 的 CH32M030 部分。
 
-CH224Q 的 `CFG1=24 kΩ` 默认请求 12 V，`CFG2/SCL`、`CFG3/SDA` 与 BQ25792 共用 GPIO17/18 I²C；BQ25792 的 16-bit VBUS ADC（`REG35_VBUS_ADC`，1 mV/LSB）也通过同一 I²C 读取。BQ25792 `INT#` 通过 `CHG_INT` 接 GPIO13，为开漏低有效 256 µs 脉冲，功率板 10 kΩ 上拉到 3V3；CH224Q 的 `PG` 当前不连接。CH224Q 内置 OVP 不能替代 `TPS259470ARPWR` 的 13.97 V OVLO、限流和反向阻断，VBUS 仍需外部 OVP/反灌保护并配合 BQ25792 电源路径控制。
+CH224Q 的 `CFG1=24 kΩ` 默认请求 12 V，`CFG2/SCL`、`CFG3/SDA` 与 BQ25792 共用 GPIO17/18 I²C；BQ25792 的 16-bit VBUS ADC（`REG35_VBUS_ADC`，1 mV/LSB）也通过同一 I²C 读取。BQ25792 `INT#`（pin 21）不连接，GPIO13 不分配；固件每 50 ms 通过 I²C 轮询 BQ25792 状态和 `FLAG` 寄存器。CH224Q 的 `PG` 当前不连接。CH224Q 内置 OVP 不能替代 `TPS259470ARPWR` 的 13.97 V OVLO、限流和反向阻断，VBUS 仍需外部 OVP/反灌保护并配合 BQ25792 电源路径控制。
 
 PD 适配器流程必须满足：
 
@@ -174,16 +174,16 @@ BQ25792 上电后的 2S 默认值可能高于本项目 6.0 V 工作点，因此�
 | 3 | ESP32 通过 I²C 先清 `EN_CHG=0`，再写 `VREG=6.0 V`、`VBAT_LOWV=15%`、`VSYSMIN=2500 mV` 和定时器策略 |
 | 4 | 回读关键寄存器，与写入值不一致则停在安全态，绝不执行下一步 |
 | 5 | 确认 VBUS、`CELLS_OK`、充电器状态和单体报警均正常 |
-| 6 | 配置确认后将 `EN_CHG` 置 1，再置位 GPIO14 `CHARGE_REQ`，经 74LVC08 形成 `CHARGE_OK`，同时驱动 `BQ_CE_DRV → Q_CE 反相级 → BQ25792 CE` 和 TPS2553 EN |
+| 6 | 配置确认后将 `EN_CHG` 置 1，再置位 GPIO14 `CHARGE_REQ`，经 74LVC08 形成 `CHARGE_OK`，同时驱动 `BQ_CE_DRV → BQ25792 本地 HIZ 逻辑转换 → CHG_ILIM_HIZ`（释放 HIZ，见 [charging.md](charging.md) §8.2）和 TPS2553 EN |
 | 7 | 电容组达到 5.9 V 且总压/温度/故障检查通过，才允许焊接 |
 
-拔掉 USB 时 VBUS、CH224Q 和控制电源失效，GPIO14 由外部下拉撤销请求；充电许可逻辑、TPS2553 和 BQ25792 CE 默认关闭。焊接储能电容仍可能带电，但它不应反向给控制板或 driver 供电。
+拔掉 USB 时 VBUS、CH224Q 和控制电源失效，GPIO14 由外部下拉撤销请求；充电许可逻辑、TPS2553 和 BQ25792 HIZ 默认关闭。焊接储能电容仍可能带电，但它不应反向给控制板或 driver 供电。
 
 ## 7. 充电与均衡接口
 
-BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保持各自职责，细节见 [charging.md](charging.md) 和 [balancing-and-ovp.md](balancing-and-ovp.md)。`CELL1_OV_N`、`CELL2_OV_N` 由 74LVC08 第一门形成 `CELLS_OK`，与 `CHARGE_REQ`（方案 B GPIO14；方案 A/C PA13）在第二门相与形成 `CHARGE_OK`；第 3 门直接缓冲驱动 TPS2553 EN，第 4 门输出 `BQ_CE_DRV` 经 Q_CE（NX7002BKWX）反相级驱动 BQ25792 CE，完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2。MCU 只发一个 `CHARGE_REQ` 请求，不能绕过硬件停充。
+BQ25792、TPS2553、2S 电容组、BW6103 均衡和单体过压硬件许可保持各自职责，细节见 [charging.md](charging.md) 和 [balancing-and-ovp.md](balancing-and-ovp.md)。`CELL1_OV_N`、`CELL2_OV_N` 由 74LVC08 第一门形成 `CELLS_OK`，与 `CHARGE_REQ`（方案 B GPIO14；方案 A/C PA13）在第二门相与形成 `CHARGE_OK`；第 3 门直接缓冲驱动 TPS2553 EN，第 4 门输出 `BQ_CE_DRV` 送 BQ25792 本地 HIZ 逻辑转换（见 [charging.md](charging.md) §8.2）控制 `CHG_ILIM_HIZ`，BQ25792 CE 直接接地。MCU 只发一个 `CHARGE_REQ` 请求，不能绕过硬件停充。
 
-均衡电流、单体报警输出和 CE 反相级实际电平仍须按首板实测验证；CE 反相级的完整拓扑和默认状态见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2。控制电源与单体本地参考之间的转换不能通过 MCU 软件代替。
+均衡电流、单体报警输出和 HIZ 本地逻辑实际电平仍须按首板实测验证；HIZ 本地逻辑的完整拓扑和默认状态见 [charging.md](charging.md) §8.2。控制电源与单体本地参考之间的转换不能通过 MCU 软件代替。
 
 ## 8. 焊接瞬间
 

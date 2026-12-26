@@ -228,7 +228,9 @@ $$1\ \text{LSB}=\frac{2.90/4095}{10\times0.1125\ \text{mΩ}}\approx0.63\ \text{A
 | MCU 输入 | GPIO2 `PACK_V_SENSE`、GPIO4 `MID_V_SENSE` |
 | 分辨率 | 由 ESP32 ADC attenuation 与校准决定 |
 
-`PACK_V_SENSE` 和 `MID_V_SENSE` 各自使用独立的 150 kΩ 上臂 / 100 kΩ 下臂分压；`PACK_V_SENSE` 在 6.3 V 时为 2.52 V，`MID_V_SENSE` 在 3.15 V 时为 1.26 V。两路采用 `ATTEN3`，均落在 0–2.90 V 校准范围内。该分压值是本次修订的设计选择；原 100 kΩ/100 kΩ 会把 6.3 V 映射到 3.15 V，超出 ADC3 校准范围，故不能保留。高阻分压的源阻抗、RC 和 ADC acquisition time 必须按 ESP32-S3 ADC 规格确认；推荐在 ADC 前放置缓冲，不能把 3.15 V 直接作为 12 dB ADC 的可用满量程，也不能去掉必要的过压钳位。
+`PACK_V_SENSE` 使用 150 kΩ 上臂 / 100 kΩ 下臂分压；`MID_V_SENSE` 在方案 B 使用 150 kΩ / 100 kΩ，`PACK_V_SENSE` 在 6.3 V 时为 2.52 V，`MID_V_SENSE` 在 3.15 V 时为 1.26 V。两路采用 `ATTEN3`，均落在 0–2.90 V 校准范围内。该分压值是本次修订的设计选择；原 100 kΩ/100 kΩ 会把 6.3 V 映射到 3.15 V，超出 ADC3 校准范围，故不能保留。高阻分压的源阻抗、RC 和 ADC acquisition time 必须按 ESP32-S3 ADC 规格确认；推荐在 ADC 前放置缓冲，不能把 3.15 V 直接作为 12 dB ADC 的可用满量程，也不能去掉必要的过压钳位。
+
+`MID_V_SENSE` 的 `R38/R45` 是方案 A/B 复用焊盘，不是要求同一组固定阻值同时满足两个方案：方案 A（CH32M030）装配 `10 kΩ / 82 kΩ`，方案 B（ESP32-S3）装配 `150 kΩ / 100 kΩ`。每次贴片只按一个方案装配对应阻值；不得同时装配两套，也不得把某一方案的阻值判为另一方案的缺陷。
 
 ### 3.5 MCU ADC 引脚电压预算
 
@@ -238,7 +240,7 @@ ESP32-S3 ADC 原始结果为 12 bit，内部参考电压典型值 1.1 V、芯片
 | --- | --- | --- | --- | ---: | --- |
 | GPIO1 / ADC1_CH0 `ISENSE_AMP` | INA240 OUT，2500 A → 2.8125 V | `ATTEN3` | 0–2.8125 V；范围余量 87.5 mV | 0.708 mV | 可测，但必须校准并验证过载/瞬态；不承担硬关断 |
 | GPIO2 / ADC1_CH1 `PACK_V_SENSE` | 150 kΩ / 100 kΩ，6.3 V → 2.52 V | `ATTEN3` | 0–2.52 V；范围余量 380 mV | 0.708 mV | 通过缓冲、RC 和输入钳位后可用 |
-| GPIO4 / ADC1_CH3 `MID_V_SENSE` | 150 kΩ / 100 kΩ，3.15 V → 1.26 V | `ATTEN3` | 0–1.26 V | 0.708 mV | 与总压使用同一校准模型；可改 `ATTEN2` 以收窄范围 |
+| GPIO4 / ADC1_CH3 `MID_V_SENSE` | 方案 B 装配 150 kΩ / 100 kΩ，3.15 V → 1.26 V；R38/R45 与方案 A 复用焊盘 | `ATTEN3` | 0–1.26 V | 0.708 mV | 与总压使用同一校准模型；可改 `ATTEN2` 以收窄范围；方案 A 同一焊盘装配 10 kΩ / 82 kΩ，不能同时满足两方案 |
 | GPIO5 / ADC1_CH4 `ESP32_CONTACT_SENSE` | 200 kΩ / 100 kΩ，5.9 V → 1.967 V | `ATTEN3` | 0–1.967 V | 0.708 mV | 阈值 1.0 V 对应漏极约 3.0 V；需验证源阻抗/缓冲 |
 | GPIO6 / ADC1_CH5 `NTC_SENSE` | 10 kΩ NTC（B=3380）接地、10 kΩ 上拉至 3V3 | `ATTEN3` | 25 °C: 1.65 V；80 °C: 0.482 V；−40 °C: 3.166 V | 0.708 mV | 80 °C 阈值在范围内；冷端超过 ATTEN3 校准范围但低于 3.3 V，须明确限定运行温度并检测饱和/开路 |
 | GPIO7 / ADC1_CH6 `BL_ISENSE` | 5.6 Ω；目标 60 mA → 0.336 V，物理上限 88.7 mA → 0.497 V | `ATTEN0` | 0–0.497 V | 0.208 mV | 0–0.85 V 范围足够，保留低端分辨率 |

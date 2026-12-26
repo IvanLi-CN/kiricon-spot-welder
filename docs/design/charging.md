@@ -55,7 +55,7 @@ VBUS ──── BQ25792 ────┬──── BAT（电容组 825 F）
 SYS  ──── TPS2553 ×3 ─┘
 ```
 
-三只 TPS2553DRVR 并联，各自的 IN 接 SYS、OUT 接 BAT，EN 由 `CHARGE_OK` 硬件许可逻辑经 74LVC08APW 缓冲控制；MCU 的单一 `CHARGE_REQ` 只是请求，不能绕过单体报警禁止信号。主充电器 BQ25792 CE（低有效）由 `CHARGE_OK → 74LVC08APW 第 4 门 → BQ_CE_DRV → Q_CE（NX7002BKWX）反相级 → BQ25792 CE` 控制，完整拓扑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.2。
+三只 TPS2553DRVR 并联，各自的 IN 接 SYS、OUT 接 BAT，EN 由 `CHARGE_OK` 硬件许可逻辑经 74LVC08APW 缓冲控制；MCU 的单一 `CHARGE_REQ` 只是请求，不能绕过单体报警禁止信号。主充电器 BQ25792 `CE`（pin 13）直接接 GND，常低；充电禁止由 `ILIM_HIZ`（pin 17）拉低进入 HIZ 完成。充电许可信号 `BQ_CE_DRV` 进入 BQ25792 本地 HIZ 逻辑转换后控制 `CHG_ILIM_HIZ`，完整拓扑见本文 §8.2；上游许可逻辑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.1。
 
 ## 4. SYS 电压
 
@@ -121,13 +121,13 @@ $P_{max}$（WSON-6，θJA=72 °C/W）在 25 °C 环境为 1.389 W，40 °C 环�
 | IPRECHG | 不设 | 预充段不存在，保持默认 |
 | EN_TRICHG_TMR | **0** | REG0x0E bit5，关闭 1 小时涓流定时器 |
 | ICHG | **5000 mA** | 配 12 V/3 A 输入；弱电源由 IINDPM 自动降流，见 §9.1 |
-| EN_CHG | 初始化早期 **0**，配置完成后 **1** | REG0x0F bit5，复位默认 1；硬件 CE 低有效只是许可 |
+| EN_CHG | 初始化早期 **0**，配置完成后 **1** | REG0x0F bit5，复位默认 1；硬件 HIZ 是许可，CE 常低 |
 | EN_TERM | **0** | REG0x0F bit1，永久关闭充电终止；超容持续补电 |
 | EN_CHG_TMR | **0** | REG0x0E bit3，关闭 12 小时快充定时器 |
 | WATCHDOG | **0** | REG0x10 bit2:0，禁止 40 秒后回默认模式 |
 | FSW | 750 kHz | 必须与 2.2 µH 配对 |
 
-**EN_CHG 复位默认 1。** REG0x0F bit5 的 `EN_CHG` 复位值为 1；固件必须在初始化早期显式清 `EN_CHG=0`，完成 `VREG`、`VSYSMIN`、`WATCHDOG` 等配置并确认安全后再置 `EN_CHG=1`。硬件 `CE` 低有效只是许可条件，不能依赖 `EN_CHG` 默认为 0，也不能用 `CE` 代替 `EN_CHG` 控制。
+**EN_CHG 复位默认 1。** REG0x0F bit5 的 `EN_CHG` 复位值为 1；固件必须在初始化早期显式清 `EN_CHG=0`，完成 `VREG`、`VSYSMIN`、`WATCHDOG` 等配置并确认安全后再置 `EN_CHG=1`。硬件 `HIZ` 默认态保证 3V3=0 时不启动开关级，但 `CE` 常低，不能依赖 `EN_CHG` 默认为 0；配置完成后才由 `CHARGE_REQ` 释放 HIZ。
 
 **看门狗必须先关。** 表里 `ICHG`、`IPRECHG`、`EN_TERM`、`EN_TRICHG_TMR`、`EN_CHG_TMR` 的 Reset 出处都含 `WATCHDOG`：它默认 40 s（REG0x10 bit2:0 = 5h），到期后芯片回默认模式并把这些位全部复位（§9.4.1）——终止重新使能、1 小时涓流定时器与 12 小时快充定时器重新使能、ICHG 回 2 A。固件若不在 40 s 内写一次任意寄存器，整套配置自动失效，所以这里直接把 `WATCHDOG` 写 0，喂狗由 MCU 自己负责。
 
@@ -146,7 +146,7 @@ BQ25792 上电时用 $I_{POORSRC}$ 拉低 VBUS 判断输入源能力：拉低后
 | 挂起动作 | EN_HIZ = 1（REG0x0F bit2），充电停止 |
 | 恢复 | 重新插拔 VBUS（该位随插入自动清零），或 I²C 清 EN_HIZ 重启一轮检测 |
 
-固件的 `charge` 模块必须覆盖这条路径：VBUS 在位、CE 已拉低，但 `CHG_STAT = 000` 且 `EN_HIZ = 1` 时清 EN_HIZ 并上报一次「输入源过弱」。否则弱适配器上一次判定失败会让充电器静默到用户拔插为止。
+固件的 `charge` 模块必须覆盖这条路径：VBUS 在位、`CE` 常低、HIZ 已释放，但 `CHG_STAT = 000` 且 `EN_HIZ = 1` 时清 EN_HIZ 并上报一次「输入源过弱」。否则弱适配器上一次判定失败会让充电器静默到用户拔插为止。
 
 BQ25798 在这一点上不同：它不锁 HIZ，会一直重试。这是换料后**唯一需要固件配合的行为差异**，对照见 [charger.md](../selection/charger.md) §1.1。
 
@@ -169,6 +169,10 @@ BQ25798 在这一点上不同：它不锁 HIZ，会一直重试。这是换料�
 | TPS2553 EN（pin 4）×3 | **`CHARGE_OK` 经 74LVC08APW 缓冲输出** | 三只并接，高有效；10 kΩ 下拉到 GND；MCU 只经单一 `CHARGE_REQ` 请求，不能直驱 |
 | TPS2553 FAULT（pin 3）×3 | 三只各自独立测试点 | 开漏、低有效，不并接、不加上拉；不参与保护链路；正常恒流辅助充电期间也会持续拉低 |
 | TPS2553 GND（pin 5）/ PowerPAD ×3 | `GND` | 每只 PowerPAD 与 pin 5 外部相连，各自底部过孔阵列接地；间距 ≥5 mm 避免互热 |
+| BQ25792 CE#（pin 13） | `GND` | 常低；主充禁止由 `ILIM_HIZ` 本地 HIZ 转换完成，见 §8.2 |
+| BQ25792 ILIM_HIZ（pin 17） | `CHG_ILIM_HIZ` | 输入限流分压与 HIZ 本地逻辑转换共用此节点；本地转换见 §8.2 |
+| BQ25792 D+/D−（pin 6/7） | 悬空（NC） | 不使用 BC1.2 检测；不接任何网络，不需要上拉/下拉或测试点；固件初始化时关闭 `AUTO_INDET_EN` 或显式写 `IINDPM`，不依赖 D+/D− 检测结果。 |
+| BQ25792 本地 HIZ 逻辑 | `BSS138PS,115` ×1、R_CE_BPD 10 kΩ、R_CE_PU 100 kΩ | 见 §8.2 |
 
 手册 §8.3 给出的是**最低有效值**（VBUS 2 µF、PMID 4 µF、SYS 6 µF、BAT 3 µF），Pin Functions 与 §10.2.2 的 2/3/5/2 颗 10 µF 是**建议的标称电容配置**，用于纹波与环路，不能当成“有效值要求”。22 µF 颗数按接近原建议标称总量并兼顾 0603 的纹波分担选取；BAT 节点已有 825 F 超级电容组承担 bulk，本地 1×22 µF 只需满足高频去耦和 §8.3 下限；投板前用具体料号 DC-bias 曲线确认有效值远高于 §8.3 下限。每处 1×100 nF 只承担高频去耦，不计入有效容值。
 
@@ -202,9 +206,9 @@ BQ25798 在这一点上不同：它不锁 HIZ，会一直重试。这是换料�
 | 4 EN ×3 | `CHARGE_OK`（经缓冲） | 三只并接，高有效，`V_IH ≥ 1.1 V`、`V_IL ≤ 0.66 V`；10 kΩ 下拉到 GND |
 | 5 GND ×3 / PowerPAD | `GND` | 每只与 PowerPAD 外部相连，各自过孔阵列接地；间距 ≥5 mm |
 
-`TPS2553_EN` 的 10 kΩ 下拉不是正常逻辑需要：3V3 正常时 U13（SN74LVC08APWR）是推挽输出，主动驱动高或低。它用于 **VBUS 存在、3V3 = 0 而 VSYS 仍存在** 的条件：此时 U13 未上电，数据手册没有给出 VCC=0 时输出保证为低；TPS2553 的 EN 输入也没有内部下拉（`IEN` 仅 ±0.5 µA，`VIL max = 0.66 V`、`VIH min = 1.1 V`），三只 EN 并接后会浮空。此时 BQ25792 的 REGN 已建立，R50 将 CE# 拉高，主充被禁止；但 BQ25792 的 SYS 仍可由 VBUS 供电，VSYS 仍存在。TPS2553 是独立于 BQ25792 CE 的 SYS→BAT 辅助通路，若 EN 浮空被解释为高，就会在 CE# 为高时仍然充电。该窗口在上电时序或 3V3 故障/掉电时会发生。VBUS 拔出、仅电池供电时，VSYS 约等于 BAT，TPS2553 误导通不产生新的充电能量，不是主要风险。10 kΩ 下拉把浮空节点钳在 20 mV 以下，保证辅助充电默认关闭。
+`TPS2553_EN` 的 10 kΩ 下拉不是正常逻辑需要：3V3 正常时 U13（SN74LVC08APWR）是推挽输出，主动驱动高或低。它用于 **VBUS 存在、3V3 = 0** 的默认安全条件：此时 U13 未上电，数据手册没有给出 VCC=0 时输出保证为低；TPS2553 的 EN 输入也没有内部下拉（`IEN` 仅 ±0.5 µA，`VIL max = 0.66 V`、`VIH min = 1.1 V`），三只 EN 并接后会浮空。新拓扑下 BQ25792 由 `ILIM_HIZ` 默认进入 HIZ，SYS≈BAT，即使 TPS2553 EN 浮空被解释为高，IN≈OUT 也不产生充电电流；但 10 kΩ 下拉仍保留，保证辅助通路在 3V3=0 时明确关闭，避免把默认安全建立在“IN≈OUT”上。10 kΩ 下拉把浮空节点钳在 20 mV 以下。
 
-**VSYSMIN 的 POR 默认值是另一个更严重的问题**：BQ25792 在 2S 配置下的 POR 默认 `VSYSMIN=7 V`（PROG 8.2 kΩ 只选择 2S/750 kHz），`2.5 V` 是固件写入后的值。3V3=0 时固件不运行；若 VBUS 存在，BQ25792 的 SYS 仍按 NVDC 工作，在 `VBAT < VSYSMIN` 时 SYS 约为 `VSYSMIN + 200 mV ≈ 7.2 V`，超过 TPS2553 的推荐上限 6.5 V 和绝对最大 7 V。该上电/故障窗口必须单独处理（保证 3V3 先建立并在 BQ 启动前写 `VSYSMIN=2500 mV`，或增加硬件保护/隔离），不能只靠 `TPS2553_EN` 下拉。
+**VSYSMIN 的 POR 默认值由 HIZ 默认态隔离**：BQ25792 在 2S 配置下的 POR 默认 `VSYSMIN=7 V`（PROG 8.2 kΩ 只选择 2S/750 kHz），`2.5 V` 是固件写入后的值。3V3=0 或 MCU 复位时，`CHARGE_REQ` 被 10 kΩ 下拉为低，`BQ_CE_DRV` 为低或高阻，Q_HIZ_A 由 R_CE_BPD 保持截止、`HIZ_GATE` 被 REGN 拉高，Q_HIZ_B 导通，`CHG_ILIM_HIZ` 被拉低，BQ25792 进入 HIZ；此时 SYS≈BAT，不会出现 `VSYSMIN + 200 mV ≈ 7.2 V`。只有 MCU 通过 I²C 写入 `VSYSMIN=2500 mV` 并回读确认后，才拉高 `CHARGE_REQ` 释放 HIZ。首板仍需实测 3V3/VBUS 上下电、brownout 和 MCU 复位时的 HIZ 默认态。
 
 行为要点：
 
@@ -215,6 +219,81 @@ BQ25798 在这一点上不同：它不锁 HIZ，会一直重试。这是换料�
 - **EN 不是 MCU 直驱**：`CHARGE_REQ`（方案 B GPIO14；方案 A/C PA13）经 74LVC08APW 与 `CELLS_OK` 相与形成 `CHARGE_OK`，再由缓冲门接三只 pin 4。任一单体报警或 `CELLS_OK` 无效都会撤销 `CHARGE_OK`，MCU 不能绕过。
 - **FAULT 不参与保护链路，也不能当作“充电故障”直接上报**：它只是状态输出，硬件停充由 `CHARGE_OK`/74LVC08APW 完成；开漏低有效，过流（7.5 ms 典型去抖）、过温（无去抖）或反向（4 ms 典型去抖）都会拉低。0→2.5 V 辅助充电阶段 TPS2553 本就处于恒流限流状态，远超过流去抖时间，所以各 `TPS2553_FAULTx_N` 在这段正常充电期间会持续为低；若后续接 MCU，固件必须在辅助充电使能或低于 VSYSMIN 时屏蔽该信号，不能据此停充或报故障。当前三只 pin 3 各自只引独立测试点，不并接、不加外部上拉；无故障时开漏为高阻，测量时需在测试点临时加上拉或使用带输入上拉的数字探头。
 - **输入/输出电容**：IN 侧按手册放 ≥0.1 µF 紧贴；OUT 侧接在 BAT 节点上，已有 BQ25792 的 1×100 nF + 1×22 µF 和 825 F 电容组本体，不需要额外电解电容。
+
+### 8.2 BQ25792 本地 HIZ 逻辑转换（BSS138PS,115）
+
+`BQ_CE_DRV` 是 3.3 V 高有效充电许可输入（上游许可逻辑见 [balancing-and-ovp.md](balancing-and-ovp.md) §1.1）。它不直接接 BQ25792，而是在 BQ25792 本地经 `BSS138PS,115` 双 N 沟道 MOSFET 两级反相后控制 `CHG_ILIM_HIZ`。BQ25792 `CE#`（pin 13）直接接 GND，常低；充电禁止由 `ILIM_HIZ`（pin 17）拉低进入 HIZ 完成。
+
+本转换只负责把许可输入翻译成 BQ25792 的本地 HIZ 控制，不放进单体过压许可逻辑；`balancing-and-ovp.md` 只负责产生 `BQ_CE_DRV`。芯片级连接如下：
+
+```text
+BQ_CE_DRV ──┬── R_CE_BPD 10 kΩ 1% ── GND
+            │
+            └── BSS138PS,115 pin 2 (G1)
+BSS138PS,115 pin 1 (S1) ── GND
+BSS138PS,115 pin 6 (D1) ── HIZ_GATE
+                              ├── R_CE_PU 100 kΩ 1% ── CRG_REGN（BQ25792 pin 5）
+                              └── BSS138PS,115 pin 5 (G2)
+BSS138PS,115 pin 4 (S2) ── GND
+BSS138PS,115 pin 3 (D2) ──┐
+                          ├── CHG_ILIM_HIZ ── BQ25792 pin 17 (ILIM_HIZ)
+                          │                      ├── R58 36 kΩ 1% ── CRG_REGN
+                          │                      └── R59 100 kΩ 1% ── GND
+
+BQ25792 pin 13 (CE#) ── GND
+```
+
+`R58`/`R59` 是 BQ25792 pin 17 的本地输入限流分压，不是 BSS138PS,115 的外围；`BSS138PS,115` pin 3（D2）只是并接在 `CHG_ILIM_HIZ` 节点上，用于把该节点拉低进入 HIZ。
+
+BSS138PS,115 引脚分配（SOT-363）：
+
+| BSS138PS,115 引脚 | 引脚名 | 连接 |
+| ---: | --- | --- |
+| 1 | S1 | `GND` |
+| 2 | G1 | `BQ_CE_DRV`；R_CE_BPD 10 kΩ 到 `GND` |
+| 6 | D1 | `HIZ_GATE`；R_CE_PU 100 kΩ 到 `CRG_REGN`；pin 5 G2 |
+| 5 | G2 | `HIZ_GATE` |
+| 4 | S2 | `GND` |
+| 3 | D2 | `CHG_ILIM_HIZ`（BQ25792 pin 17） |
+
+BQ25792 本地引脚连接：
+
+| BQ25792 引脚 | 本地连接 | 作用 |
+| --- | --- | --- |
+| 13 CE# | `GND` | 常低，不用于停充 |
+| 17 ILIM_HIZ | `CHG_ILIM_HIZ` | HIZ 拉低输入；正常由 BQ25792 本地 R58/R59 分压设定输入限流；BSS138PS,115 pin 3 仅并联拉低该节点 |
+| 5 REGN | `CRG_REGN`；R_CE_PU 100 kΩ 到 `HIZ_GATE` | 3V3 掉电时仍能拉高 Q_HIZ_B 栅极 |
+
+`Q_HIZ_A` 为 BSS138PS,115 第 1 路（pin 2 G1 / pin 1 S1 / pin 6 D1），`Q_HIZ_B` 为第 2 路（pin 5 G2 / pin 4 S2 / pin 3 D2）。两路分别承担：
+
+| 元件 | 值 | 作用 |
+| --- | --- | --- |
+| Q_HIZ_A（pin 2/1/6） | BSS138PS,115 第 1 路 | 反相器：导通时拉低 `HIZ_GATE`，截止时由 R_CE_PU 拉高 |
+| Q_HIZ_B（pin 5/4/3） | BSS138PS,115 第 2 路 | 低侧下拉：导通时把 `CHG_ILIM_HIZ` 拉低，BQ25792 进入 HIZ |
+| R_CE_BPD | 10 kΩ，1% | pin 2 G1 到 GND；3V3 未上电或上游许可输出高阻时强制 Q_HIZ_A 截止 |
+| R_CE_PU | 100 kΩ，1% | `HIZ_GATE` 到 `CRG_REGN`；Q_HIZ_A 截止时拉高 Q_HIZ_B 栅极 |
+
+`HIZ_GATE` 是原网表 `BQ_CE` 网络改名后的节点，不再连接 BQ25792 `CE#`；`CE#` 引脚直接接地。两路 MOSFET 电流分别约 52 µA（R_CE_PU）和 144 µA（R58），`BSS138PS,115` 的 $R_{DS(on)}$ 压降可忽略；栅极无串联电阻，3.3 V 高有效输入可直接驱动 pin 2 G1。
+
+真值表（前提：BQ25792 已上电；`EN_CHG` 由固件在配置后置 1）：
+
+| `BQ_CE_DRV` | Q_HIZ_A | `HIZ_GATE` | Q_HIZ_B | `CHG_ILIM_HIZ` | BQ25792 | 充电 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1（3.3 V） | 导通 | 低 | 截止 | R58/R59 正常分压 | 退出 HIZ，CE#=低 | 允许，前提是 `EN_CHG=1` 且其他条件满足 |
+| 0 | 截止 | 高（CRG_REGN，4.6–5.2 V） | 导通 | 拉低（<0.75 V） | HIZ，SYS≈BAT | 禁止 |
+| 3V3 掉电/上游许可高阻 | 截止（R_CE_BPD 下拉栅极） | 高（CRG_REGN，4.6–5.2 V） | 导通 | 拉低 | HIZ，SYS≈BAT | 禁止 |
+| BQ25792 未上电 | 任意 | 无 REGN | 任意 | 无意义 | 充电器未工作 | 不充电 |
+
+固件初始化必须在配置 `VREG`/`VSYSMIN` 等之前显式清 `EN_CHG=0`，完成配置并确认安全后再置 `EN_CHG=1`；`CE` 常低只是允许充电，不能替代 `EN_CHG` 控制，也不能依赖 `EN_CHG` 默认为 0。HIZ 默认态保证 3V3=0 时 BQ25792 不启动开关级，`SYS` 跟随 BAT 而不是 POR 默认的 7.2 V。
+
+设计依据与默认安全方向：
+
+- BQ25792 `CE#` 为低有效；本设计把 pin 13 直接接 GND，不再用 `CE#` 作为停充控制。停充由 `ILIM_HIZ` 拉低进入 HIZ 完成：转换器停止开关，BATFET 导通，`SYS≈BAT`，`REGN` 保持，I²C 仍可访问。
+- **R_CE_PU 必须接 BQ25792 `REGN`（网表 `CRG_REGN`），不得接 3V3**：VBUS 存在时 REGN 为 4.6–5.2 V，3V3=0 时仍能把 `HIZ_GATE` 拉高，使 Q_HIZ_B 导通并保持 HIZ。
+- 3V3 掉电时上游许可输出为高阻，R_CE_BPD 把 Q_HIZ_A 栅极拉低，Q_HIZ_A 保持截止，`HIZ_GATE` 由 REGN 拉高，Q_HIZ_B 导通，`CHG_ILIM_HIZ` 拉低；默认方向为禁止充电。
+- `BSS138PS,115` 的 $V_{GS(th)}$ 最大 1.5 V：Q_HIZ_A 栅极 3.3 V 时导通；Q_HIZ_B 栅极由 REGN 4.6–5.2 V 驱动时导通。Q_HIZ_A 漏极电流约 `5.2 V / 100 kΩ ≈ 52 µA`，Q_HIZ_B 漏极电流约 `5.2 V / 36 kΩ ≈ 144 µA`，远低于器件额定。
+- `TPS2553_EN` 不经过 Q_HIZ；其 10 kΩ 下拉保留，保证 3V3=0 时辅助通路明确关闭。
+- **单点失效说明**：去掉 `CE` 控制后，主充的硬件停充只依赖 Q_HIZ_B 拉低 `ILIM_HIZ`；若 Q_HIZ_B 开路失效，`BQ_CE_DRV=0` 时主充不能被 HIZ 关闭，但 TPS2553 仍会被 `TPS2553_EN` 关闭。该取舍按当前简化方案接受；若需要冗余停充，应恢复 CE 控制。
 
 ## 9. 输入功率
 
@@ -286,6 +365,7 @@ $$P=(2.5-2.25)\times2=0.5\ \text{W}$$
 3. VBUS 的 0.1 µF 与芯片引脚距离 <5 mm。
 4. 三只 TPS2553 的 PowerPAD 各自接 GND 并用过孔连到地平面（θJA 72 °C/W 依赖此）；器件间距 ≥5 mm 或分区铺铜，避免互热。
 5. 充电器功率地与点焊功率地单点连接，位置在电容负极。
+6. `BSS138PS,115`、R_CE_BPD、R_CE_PU 靠近 BQ25792 pin 17/pin 5 放置，`CHG_ILIM_HIZ` 与 `HIZ_GATE` 走线短，远离 SW1/SW2、电感和功率回流。
 
 ## 12. 待验证
 
@@ -298,3 +378,5 @@ $$P=(2.5-2.25)\times2=0.5\ \text{W}$$
 | 涓流阈值实测 | 文档给 2.25 V 典型 | 放电到 0 V 后接充电器，示波器看 VBAT/IBAT |
 | 5 A 升降压段温升 | 未测，估算损耗约 2 W | 5 A 连续充电 30 min 后测壳温 |
 | POORSRC 是否误锁 HIZ | 5 V/3 A 弱源下理论上会重试 7 次 | 用限流电源实测，确认清 EN_HIZ 后能恢复充电 |
+| HIZ 本地逻辑电平 | `BSS138PS,115` 双 N-MOS 拓扑见 §8.2；Q_HIZ 漏源压降、REGN 上拉和 3V3/VBUS 上下电顺序需实测 | 测 `BQ_CE_DRV`、`HIZ_GATE`、`CHG_ILIM_HIZ`、BQ25792 CE#、TPS2553 EN 与 REGN；`BQ_CE_DRV=1` 时 `HIZ_GATE`≈0 V、`CHG_ILIM_HIZ` 为分压值；`BQ_CE_DRV=0` 时 `HIZ_GATE`≈REGN、`CHG_ILIM_HIZ`<0.75 V |
+| HIZ 默认偏置 | 3V3 掉电、brownout、MCU 复位、上游许可高阻 | `HIZ_GATE` 被 REGN 拉高，Q_HIZ_B 导通，`CHG_ILIM_HIZ`<0.75 V，BQ25792 保持 HIZ、不充电；CE# 始终接地 |

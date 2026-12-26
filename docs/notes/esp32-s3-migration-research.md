@@ -16,7 +16,7 @@
 | PD sink | `CH224Q`，I²C `0x22/0x23`，`CFG1=24 kΩ` 默认请求 12 V |
 | 高速电流 ADC | GPIO1 / ADC1_CH0，100 kSPS continuous DMA |
 | 慢速 ADC | GPIO2/4/5/6/7 |
-| 充电器中断 | GPIO13 `CHG_INT`（BQ25792 `INT#`，开漏低有效） |
+| 充电器状态 | 通过 I²C 轮询 BQ25792 状态/`FLAG`；BQ25792 `INT#` 不连接 |
 | 共用 I²C | GPIO17 SDA、GPIO18 SCL |
 | 焊接波形 | GPIO39 `WELD_PWM_A`、GPIO15 `WELD_PWM_B` |
 | driver 请求 | GPIO40 `DRIVER_EN_REQ` |
